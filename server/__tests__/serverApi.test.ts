@@ -69,6 +69,17 @@ describe("Phase 3 Hono Server & DB/RPC Adapter", () => {
       expect(assetRes.status).toBe(200);
       expect(await assetRes.text()).toContain("console.warn");
 
+      // Also verify process.env.DIST_DIR fallback when distDir option is omitted
+      const prevDistDir = process.env.DIST_DIR;
+      process.env.DIST_DIR = tmpDist;
+      try {
+        const envSpaApp = await createApp(db, { isProduction: false });
+        expect((await envSpaApp.request("/assets/app.js")).status).toBe(200);
+      } finally {
+        if (prevDistDir === undefined) delete process.env.DIST_DIR;
+        else process.env.DIST_DIR = prevDistDir;
+      }
+
       const routeRes = await spaApp.request("/projects");
       expect(routeRes.status).toBe(200);
       expect(routeRes.headers.get("cache-control")).toBe("no-store");

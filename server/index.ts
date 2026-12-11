@@ -165,11 +165,12 @@ export async function createApp(
 
   app.all("/api/*", (c) => c.json({ error: "Not found" }, 404));
 
-  const distDir = path.resolve(config.distDir ?? path.join(process.cwd(), "dist"));
+  const distDir = path.resolve(
+    config.distDir ?? process.env.DIST_DIR ?? path.join(process.cwd(), "dist")
+  );
   const indexHtmlPath = path.join(distDir, "index.html");
   if (existsSync(indexHtmlPath)) {
-    const relativeRoot = path.relative(process.cwd(), distDir) || ".";
-    app.use("/*", serveStatic({ root: relativeRoot }));
+    app.use("/*", serveStatic({ root: distDir }));
     const indexHtml = readFileSync(indexHtmlPath, "utf8");
     app.get("*", (c) => {
       c.header("Cache-Control", "no-store");
@@ -180,7 +181,7 @@ export async function createApp(
   return app;
 }
 
-async function main(): Promise<void> {
+export async function main(): Promise<void> {
   const dataDir = path.resolve(process.env.DATA_DIR || "./data/pgdata");
   mkdirSync(path.dirname(dataDir), { recursive: true });
 

@@ -1,10 +1,21 @@
 {
-  "name": "cerne-app",
+  "name": "@cerne-io/platform",
   "description": "Cerne - Narrative Inquiry and Participation Platform",
   "author": "Cerne",
-  "private": true,
+  "private": false,
   "version": "0.1.0",
   "type": "module",
+  "bin": {
+    "cerne": "./bin/cerne.js"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "dist-server"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "dev": "vite",
     "dev:server": "node --env-file-if-exists=.env --watch server/index.ts",
