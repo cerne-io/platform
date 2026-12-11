@@ -16,6 +16,10 @@
   "publishConfig": {
     "access": "public"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cerne-io/platform.git"
+  },
   "scripts": {
     "dev": "vite",
     "dev:server": "node --env-file-if-exists=.env --watch server/index.ts",
