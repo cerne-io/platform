@@ -55,14 +55,25 @@ and sentiment grouping.
    ```
    Edit `.env` and set `ADMIN_PASSWORD`.
 
-2. Build and start the container:
+2. Pull the pre-built image and start the container:
    ```bash
-   docker compose up --build -d
+   docker compose up -d
    ```
 
 3. Open [http://localhost:3000](http://localhost:3000), unlock the workspace
    with `ADMIN_PASSWORD`, and explore the pre-seeded sample project
    (`Team Onboarding Retrospective`).
+
+Or test it in one command without cloning the repo:
+
+```bash
+docker run -d \
+  --name cerne-oss \
+  -p 3000:3000 \
+  -e ADMIN_PASSWORD="replace-with-strong-password" \
+  -v cerne_data:/data \
+  ghcr.io/cerne-io/platform:latest
+```
 
 Database files are persisted in `./cerne-data` (mounted at `/data` inside the
 container). For an interactive AI Deployment Advisor prompt, Linux volume

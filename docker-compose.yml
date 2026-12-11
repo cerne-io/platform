@@ -1,9 +1,8 @@
 services:
   cerne:
-    # Once pre-built images are published to GHCR, uncomment the line below
-    # and comment out 'build: .' to avoid building from source on small VPSs:
-    # image: ghcr.io/cerne-io/platform:latest
-    build: .
+    image: ghcr.io/cerne-io/platform:latest
+    # Uncomment below (and comment out 'image:') to build from source instead:
+    # build: .
     container_name: cerne-oss
     ports:
       - "${PORT:-3000}:3000"

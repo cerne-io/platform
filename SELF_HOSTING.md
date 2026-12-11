@@ -23,8 +23,9 @@ prompt below into any AI assistant (Gemini, ChatGPT, Claude):
 ```markdown
 I want to self-host Cerne OSS (https://github.com/Cerne-io/platform), an
 open-source narrative inquiry platform built as a single Docker container
-(`node:22-slim`, running as `USER node`) with Hono, embedded PGlite
-(`DATA_DIR=/data/pgdata`), and optional Bring-Your-Own-LLM (BYO-LLM) support.
+(`ghcr.io/cerne-io/platform:latest`, `node:22-slim`, running as `USER node`)
+with Hono, embedded PGlite (`DATA_DIR=/data/pgdata`), and optional
+Bring-Your-Own-LLM (BYO-LLM) support.
 
 Act as my infrastructure advisor and help me plan my deployment. Walk me through
 this in two steps:
@@ -34,11 +35,12 @@ this in two steps:
 Briefly confirm the baseline requirements to run Cerne OSS smoothly:
 
 - **Compute & Storage:** A Linux server or container host with 1–2 vCPUs, **1 GB
-  RAM** for runtime (`--max-old-space-size=256`; **2 GB+ RAM** recommended if
-  running `docker compose build` directly on the VPS), and persistent disk
-  storage mapped to `/data` (via `./cerne-data:/data` or a persistent volume so
-  PGlite at `/data/pgdata` survives container restarts and matches `USER node`
-  permissions). Keep replicas set to **1** (PGlite is single-writer).
+  (`--max-old-space-size=256`; pre-built multi-arch images are pulled from
+  `ghcr.io/cerne-io/platform:latest` so no on-server build is needed), and
+  persistent disk storage mapped to `/data` (via `./cerne-data:/data` or a
+  persistent volume so PGlite at `/data/pgdata` survives container restarts and
+  matches `USER node` permissions). Keep replicas set to **1** (PGlite is
+  single-writer).
 - **Domain & HTTPS:** A custom domain or subdomain with automatic SSL/TLS
   termination (required for secure admin/participant sessions and
   microphone/voice features if used).
@@ -115,8 +117,8 @@ ${EDITOR:-nano} .env
 mkdir -p ./cerne-data
 chown -R 1000:1000 ./cerne-data
 
-# 4. Build and start the container in the background (1 replica only)
-docker compose up -d --build
+# 4. Pull the pre-built image and start the container in the background (1 replica only)
+docker compose up -d
 
 # 5. Verify both HTTP and PGlite database readiness
 curl -f http://127.0.0.1:3000/api/health
@@ -144,9 +146,9 @@ docker compose stop cerne
 # 2. Create a timestamped backup of your persistent data folder
 cp -r ./cerne-data "./cerne-data-backup-$(date +%Y%m%d-%H%M%S)"
 
-# 3. Pull the latest changes, rebuild, and restart
-git pull
-docker compose up -d --build
+# 3. Pull the latest image and restart
+docker compose pull
+docker compose up -d
 
 # 4. Confirm the upgraded instance passes health checks
 curl -f http://127.0.0.1:3000/api/health
