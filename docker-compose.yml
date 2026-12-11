@@ -1,8 +1,10 @@
 services:
   cerne:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    # Once pre-built images are published to GHCR, uncomment the line below
+    # and comment out 'build: .' to avoid building from source on small VPSs:
+    # image: ghcr.io/cerne-io/platform:latest
+    build: .
+    container_name: cerne-oss
     ports:
       - "${PORT:-3000}:3000"
     env_file:
@@ -23,3 +25,9 @@ services:
     volumes:
       - ./cerne-data:/data
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s

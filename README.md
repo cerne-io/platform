@@ -65,7 +65,9 @@ and sentiment grouping.
    (`Team Onboarding Retrospective`).
 
 Database files are persisted in `./cerne-data` (mounted at `/data` inside the
-container).
+container). For an interactive AI Deployment Advisor prompt, Linux volume
+permissions (`chown`), reverse-proxy setup, and backup/upgrade commands, see
+[SELF_HOSTING.md](SELF_HOSTING.md).
 
 ## Local Development
 
@@ -117,20 +119,6 @@ Three single-instance deployment manifests are included:
 | `LLM_API_KEY`                 | _(unset)_                                | Optional default API key (can be set/masked/encrypted at runtime under `/settings`).                                                    |
 | `LLM_BASE_URL`                | `https://api.openai.com/v1`              | Default OpenAI-compatible API base URL (optional key when pointing to local Ollama/LM Studio).                                          |
 | `LLM_MODEL`                   | `gpt-4o-mini`                            | Default chat completion model.                                                                                                          |
-
-## Backup & Restore
-
-Stop the container briefly so PGlite flushes cleanly, copy the data directory,
-and restart:
-
-```bash
-docker compose stop
-cp -r ./cerne-data ./cerne-data-backup-$(date +%Y%m%d)
-docker compose start
-```
-
-To restore, stop the container, replace `./cerne-data` with your backup
-directory, and start again.
 
 ## Scripts & Verification
 
