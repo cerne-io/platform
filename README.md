@@ -47,6 +47,24 @@ and sentiment grouping.
   when manually invoked for instrument design or text helpers—never for
   background ingestion or storage)
 
+## Run Locally (No Docker)
+
+Requires **Node.js 20+**. Run a single command in your terminal—no repo clone, database setup, or API keys required:
+
+```bash
+npx @cerne-io/platform
+```
+
+- Opens at `http://127.0.0.1:3000` and stores your embedded PGlite database in `~/.cerne/pgdata`.
+- Prints an auto-generated `ADMIN_PASSWORD` in your terminal for the session.
+- Works 100% offline out of the box (pass `LLM_API_KEY` / `LLM_BASE_URL` for optional OpenAI-compatible AI features).
+
+To keep a fixed password or customize the port and data folder:
+
+```bash
+ADMIN_PASSWORD="your-strong-password" npx @cerne-io/platform --port 8080 --data-dir ./my-cerne-data
+```
+
 ## Quick Start (Docker Compose)
 
 1. Copy the example environment file and set a strong workspace password:
