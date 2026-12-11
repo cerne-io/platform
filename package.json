@@ -3,7 +3,7 @@
   "description": "Cerne - Narrative Inquiry and Participation Platform",
   "author": "Cerne",
   "private": false,
-  "version": "0.1.2",
+  "version": "2.1.0",
   "type": "module",
   "bin": {
     "cerne": "./bin/cerne.js"
