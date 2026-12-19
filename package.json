@@ -4,10 +4,10 @@
   "author": "Cerne",
   "license": "Apache-2.0",
   "private": false,
-  "version": "2.1.1",
+  "version": "2.2.0",
   "type": "module",
   "bin": {
-    "cerne": "./bin/cerne.js"
+    "cerne": "bin/cerne.js"
   },
   "exports": {
     "./server": "./dist-server/index.js",
