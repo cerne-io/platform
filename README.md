@@ -1,12 +1,12 @@
 # Cerne OSS
 
-Self-hosted platform based on participatory narrative inquiry (PNI) using a
-single Node.js + Hono + embedded [PGlite](https://pglite.dev) container. Design
-story instruments, collect anonymous narratives, analyze slider/triangle
-patterns, and share read-only dashboards without external databases, queues, or
-SaaS dependencies—with an optional OpenAI-compatible AI endpoint (cloud or
-local) for facilitator-triggered helpers such as instrument design, translation,
-and sentiment grouping.
+Self-hosted platform based on participatory narrative inquiry (PNI) powered by
+Node.js, Hono, and embedded PGlite—runnable as a desktop app, via npx, or in a
+single Docker container. Design story instruments, collect anonymous narratives,
+analyze slider/triangle patterns, and share read-only dashboards without
+external databases, queues, or SaaS dependencies—with an optional
+OpenAI-compatible AI endpoint (cloud or local) for facilitator-triggered helpers
+such as instrument design, translation, and sentiment grouping.
 
 > **Looking for managed hosting or semantic clustering?** **Cerne OSS** is the
 > self-hosted, single-workspace edition. For multi-user workspaces, managed
@@ -46,18 +46,48 @@ and sentiment grouping.
   client configurable at runtime in `/settings` (disabled by default; used only
   when manually invoked for instrument design or text helpers—never for
   background ingestion or storage)
+- **Desktop Wrapper:** Electron system-tray app (`desktop/`) bundling the local
+  server and PGlite for zero-setup workshop sessions on macOS, Windows, and
+  Linux
+
+## Desktop App (Workshop Mode)
+
+Run Cerne locally with zero terminal or Docker setup—ideal for live workshops,
+offline sessions, or quick local evaluation. The desktop app runs in your menu
+bar / system tray and bundles the Node.js server and embedded PGlite database.
+
+| Platform                  | Download                                                                                                         | Notes                                                         |
+| :------------------------ | :--------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------ |
+| **macOS** (Apple Silicon) | [Cerne-macOS-arm64.dmg](https://github.com/Cerne-io/platform/releases/latest/download/Cerne-macOS-arm64.dmg)     | Drag to Applications                                          |
+| **Windows** (64-bit)      | [Cerne-Windows-Setup.exe](https://github.com/Cerne-io/platform/releases/latest/download/Cerne-Windows-Setup.exe) | Click _More info → Run anyway_ if SmartScreen prompts         |
+| **Linux** (Debian/Ubuntu) | [Cerne-Linux_amd64.deb](https://github.com/Cerne-io/platform/releases/latest/download/Cerne-Linux_amd64.deb)     | Install via `sudo apt install ./Cerne-Linux_amd64.deb`        |
+| **Linux** (Universal)     | [Cerne-Linux.AppImage](https://github.com/Cerne-io/platform/releases/latest/download/Cerne-Linux.AppImage)       | Run `chmod +x Cerne-Linux.AppImage && ./Cerne-Linux.AppImage` |
+
+- **How it works:** Launch Cerne, click the tray icon to open the workspace at
+  `http://127.0.0.1:3000`, and copy the auto-generated admin password from the
+  tray menu.
+- **Ubuntu 24.04+ AppImage note:** Prefer the `.deb` package on Ubuntu. If using
+  the `.AppImage`, you may need `libfuse2t64` (or `--appimage-extract-and-run`)
+  and `--no-sandbox` due to AppArmor user-namespace restrictions.
+- **Where data is stored:**
+  - **macOS:** `~/Library/Application Support/cerne-desktop`
+  - **Windows:** `%APPDATA%\cerne-desktop`
+  - **Linux:** `~/.config/cerne-desktop`
 
 ## Run Locally (No Docker)
 
-Requires **Node.js 20+**. Run a single command in your terminal—no repo clone, database setup, or API keys required:
+Requires **Node.js 20+**. Run a single command in your terminal—no repo clone,
+database setup, or API keys required:
 
 ```bash
 npx @cerne-io/platform
 ```
 
-- Opens at `http://127.0.0.1:3000` and stores your embedded PGlite database in `~/.cerne/pgdata`.
+- Opens at `http://127.0.0.1:3000` and stores your embedded PGlite database in
+  `~/.cerne/pgdata`.
 - Prints an auto-generated `ADMIN_PASSWORD` in your terminal for the session.
-- Works 100% offline out of the box (pass `LLM_API_KEY` / `LLM_BASE_URL` for optional OpenAI-compatible AI features).
+- Works 100% offline out of the box (pass `LLM_API_KEY` / `LLM_BASE_URL` for
+  optional OpenAI-compatible AI features).
 
 To keep a fixed password or customize the port and data folder:
 
@@ -117,6 +147,9 @@ Requirements: Node.js 22+ and npm.
    (`NODE_ENV !== production`), the dev workspace unlocks automatically; set
    `ADMIN_PASSWORD` in `.env` to test the unlock screen locally.
 
+For Electron desktop wrapper development, local packaging, and release
+guidelines, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Cloud Deployment (Single Container)
 
 Three single-instance deployment manifests are included:
@@ -158,6 +191,14 @@ npm run build       # Build Vite SPA (dist/) + Hono server (dist-server/)
 npm run test        # Vitest unit & PGlite server integration tests
 npm run test:e2e    # Headless Chromium smoke suite against built bundle
 ```
+
+## Code Signing
+
+Free code signing for Windows installers is provided by
+[SignPath.io](https://signpath.io/), with a certificate by
+[SignPath Foundation](https://signpath.org/) (pending approval; current releases
+are unsigned). See [code-signing-policy.md](code-signing-policy.md) for our
+signing process, roles, and privacy policy.
 
 ## Trademark Notice
 

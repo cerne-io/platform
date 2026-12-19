@@ -9,6 +9,11 @@ separate PostgreSQL server.
 > **Important architectural note:** Embedded PGlite is single-writer. Keep your
 > deployment scaled to **1 container / 1 replica**.
 
+> **Just running a live workshop or local session?** Skip server setup and use
+> the zero-config
+> **[Desktop App (Workshop Mode)](README.md#desktop-app-workshop-mode)**
+> instead.
+
 ---
 
 ## Option A: Get a Tailored Hosting Plan First (Recommended for New Setups)
@@ -135,7 +140,8 @@ curl -f http://127.0.0.1:3000/api/health
 
 ## Option C: Run Locally Without Docker (`npx`)
 
-If you want to evaluate Cerne OSS or run an offline workshop on macOS, Windows, or Linux without installing Docker, use the npm CLI (requires **Node.js 20+**):
+If you want to evaluate Cerne OSS or run an offline workshop on macOS, Windows,
+or Linux without installing Docker, use the npm CLI (requires **Node.js 20+**):
 
 ```bash
 npx @cerne-io/platform
@@ -144,7 +150,8 @@ npx @cerne-io/platform
 On startup, the CLI automatically:
 
 1. Creates a persistent PGlite directory at `~/.cerne/pgdata`.
-2. Generates a temporary `ADMIN_PASSWORD` and prints it in your terminal (unless `ADMIN_PASSWORD` is already set in your environment).
+2. Generates a temporary `ADMIN_PASSWORD` and prints it in your terminal (unless
+   `ADMIN_PASSWORD` is already set in your environment).
 3. Starts the server at `http://127.0.0.1:3000`.
 
 ### CLI Options & Environment Variables
@@ -160,8 +167,10 @@ npx @cerne-io/platform --port 8080 --data-dir ./cerne-local-data
 npx @cerne-io/platform --help
 ```
 
-- **Backups:** Stop the server (`Ctrl+C`) and copy `~/.cerne/pgdata` (or your custom `--data-dir`).
-- **Upgrading:** Run `npx @cerne-io/platform@latest` to pull the newest release while keeping your existing `~/.cerne/pgdata` intact.
+- **Backups:** Stop the server (`Ctrl+C`) and copy `~/.cerne/pgdata` (or your
+  custom `--data-dir`).
+- **Upgrading:** Run `npx @cerne-io/platform@latest` to pull the newest release
+  while keeping your existing `~/.cerne/pgdata` intact.
 
 ---
 
