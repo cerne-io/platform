@@ -2,7 +2,7 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { useToast } from "@/components/ui/use-toast";
 import { useProject } from "@/contexts/ProjectContext";
-import { getPublicFormBaseUrl } from "@/utils/urlUtils";
+import { usePublicBaseUrl } from "@/hooks/usePublicBaseUrl";
 import { debugLog, debugError } from "@/utils/debugLogger";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -26,6 +26,7 @@ export const useFormLink = () => {
   const { toast } = useToast();
   const { activeProject, setActiveProject } = useProject();
   const queryClient = useQueryClient();
+  const publicBaseUrl = usePublicBaseUrl();
 
   const projectId = activeProject?.id;
 
@@ -167,8 +168,8 @@ export const useFormLink = () => {
     if (!projectId) return null;
     const linkFormId = formId || await ensureFormIdExists();
     if (!linkFormId) return null;
-    return `${getPublicFormBaseUrl()}/submit-story/${linkFormId}`;
-  }, [projectId, formId, ensureFormIdExists]);
+    return `${publicBaseUrl}/submit-story/${linkFormId}`;
+  }, [projectId, formId, ensureFormIdExists, publicBaseUrl]);
 
   const handleCopyLink = useCallback(async () => {
     const publicLink = await getPublicLink();

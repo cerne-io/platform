@@ -15,7 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useDashboardTokensQuery } from "@/hooks/queries/useDashboardTokensQuery";
 import { useQueryClient } from "@tanstack/react-query";
 import { dashboardTokensQueryKey } from "@/hooks/queries/useDashboardTokensQuery";
-import { getPublicFormBaseUrl } from "@/utils/urlUtils";
+import { usePublicBaseUrl } from "@/hooks/usePublicBaseUrl";
 import { useProject } from "@/contexts/ProjectContext";
 
 interface ShareDashboardSectionProps {
@@ -25,6 +25,7 @@ interface ShareDashboardSectionProps {
 
 const ShareDashboardSection: React.FC<ShareDashboardSectionProps> = ({ projectId }) => {
   const queryClient = useQueryClient();
+  const publicBaseUrl = usePublicBaseUrl();
   const { data: tokens = [], isLoading } = useDashboardTokensQuery(projectId);
   const [isCreating, setIsCreating] = useState(false);
   const [canCreate, setCanCreate] = useState(false);
@@ -113,7 +114,7 @@ const ShareDashboardSection: React.FC<ShareDashboardSectionProps> = ({ projectId
 
   // Copy link to clipboard
   const copyLinkToClipboard = (token: string) => {
-    const url = `${getPublicFormBaseUrl()}/public-dashboard/${token}`;
+    const url = `${publicBaseUrl}/public-dashboard/${token}`;
     void navigator.clipboard.writeText(url);
     toast({
       title: "Link copied to clipboard",
@@ -167,7 +168,7 @@ const ShareDashboardSection: React.FC<ShareDashboardSectionProps> = ({ projectId
               {tokens.map(token => {
                 const hasToken = !!token.token;
                 const displayUrl = hasToken
-                  ? `${getPublicFormBaseUrl()}/public-dashboard/${token.token}`
+                  ? `${publicBaseUrl}/public-dashboard/${token.token}`
                   : "Link hidden (security)";
 
                 return (
@@ -195,7 +196,7 @@ const ShareDashboardSection: React.FC<ShareDashboardSectionProps> = ({ projectId
                           </Button>
 
                           <EmbedCodeDialog
-                            code={generateDashboardEmbedCode(token.token!)}
+                            code={generateDashboardEmbedCode(token.token!, publicBaseUrl)}
                             title="Embed Dashboard"
                             description="Copy this code to embed the dashboard on your website."
                             trigger={

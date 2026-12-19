@@ -9,6 +9,10 @@
   "bin": {
     "cerne": "./bin/cerne.js"
   },
+  "exports": {
+    "./server": "./dist-server/index.js",
+    "./package.json": "./package.json"
+  },
   "files": [
     "bin",
     "dist",

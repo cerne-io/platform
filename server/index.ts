@@ -24,6 +24,7 @@ export interface ServerConfig {
   allowUnauthenticatedAdmin?: boolean;
   trustProxy?: boolean;
   distDir?: string;
+  getPublicUrl?: () => string | null;
   /** Override rate limit thresholds (useful in tests). */
   rateLimits?: {
     unlockMax?: number;
@@ -98,6 +99,10 @@ export async function createApp(
     } catch {
       return c.json({ status: "error", database: "pglite" }, 503);
     }
+  });
+
+  app.get("/api/config/public-url", (c) => {
+    return c.json({ publicUrl: config.getPublicUrl?.() ?? null });
   });
 
   const auth = createAdminAuth({
@@ -181,15 +186,52 @@ export async function createApp(
   return app;
 }
 
-export async function main(): Promise<void> {
-  const dataDir = path.resolve(process.env.DATA_DIR || "./data/pgdata");
+export interface StartServerOptions {
+  port?: number;
+  dataDir?: string;
+  distDir?: string;
+  seedSampleProject?: boolean;
+}
+
+export interface RunningServer {
+  port: number;
+  dataDir: string;
+  close: () => Promise<void>;
+  setPublicUrl: (url: string | null) => void;
+}
+
+export async function startServer(
+  options: StartServerOptions = {}
+): Promise<RunningServer> {
+  const dataDir = path.resolve(
+    options.dataDir || process.env.DATA_DIR || "./data/pgdata"
+  );
+  const distDir = options.distDir
+    ? path.resolve(options.distDir)
+    : undefined;
+
+  process.env.DATA_DIR = dataDir;
+  if (distDir) {
+    process.env.DIST_DIR = distDir;
+  }
+
   mkdirSync(path.dirname(dataDir), { recursive: true });
 
-  const seedSampleProject = process.env.SEED_SAMPLE_PROJECT !== "false";
-  const db = await initDatabase(dataDir, { seedSampleProject });
-  const app = await createApp(db);
+  let publicUrl: string | null = null;
+  const setPublicUrl = (url: string | null): void => {
+    const trimmed = url?.trim();
+    publicUrl = trimmed ? trimmed.replace(/\/+$/, "") : null;
+  };
 
-  const port = Number(process.env.PORT || 3000);
+  const seedSampleProject =
+    options.seedSampleProject ?? process.env.SEED_SAMPLE_PROJECT !== "false";
+  const db = await initDatabase(dataDir, { seedSampleProject });
+  const app = await createApp(db, {
+    distDir,
+    getPublicUrl: () => publicUrl,
+  });
+
+  const port = Number(options.port ?? process.env.PORT ?? 3000);
   const server = serve({
     fetch: app.fetch,
     port,
@@ -197,23 +239,37 @@ export async function main(): Promise<void> {
 
   console.warn(`[cerne-server] Listening on http://0.0.0.0:${port}`);
 
-  let shuttingDown = false;
-  const shutdown = (): void => {
-    if (shuttingDown) return;
-    shuttingDown = true;
+  let closePromise: Promise<void> | null = null;
+  const close = (): Promise<void> => {
+    if (closePromise) return closePromise;
+    closePromise = new Promise<void>((resolve) => {
+      const forceTimer = setTimeout(() => {
+        void db.close().finally(resolve);
+      }, 4_000);
+      forceTimer.unref();
 
-    const forceTimer = setTimeout(() => {
-      void db.close().finally(() => process.exit(0));
-    }, 4_000);
-    forceTimer.unref();
-
-    if ("closeIdleConnections" in server && typeof server.closeIdleConnections === "function") {
-      server.closeIdleConnections();
-    }
-    server.close(() => {
-      clearTimeout(forceTimer);
-      void db.close().finally(() => process.exit(0));
+      if (
+        "closeIdleConnections" in server &&
+        typeof server.closeIdleConnections === "function"
+      ) {
+        server.closeIdleConnections();
+      }
+      server.close(() => {
+        clearTimeout(forceTimer);
+        void db.close().finally(resolve);
+      });
     });
+    return closePromise;
+  };
+
+  return { port, dataDir, close, setPublicUrl };
+}
+
+export async function main(): Promise<void> {
+  const running = await startServer();
+
+  const shutdown = (): void => {
+    void running.close().finally(() => process.exit(0));
   };
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);

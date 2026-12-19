@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Download, Loader2, QrCode } from "lucide-react";
 import { useFormLink } from "@/hooks/collect/useFormLink";
+import { usePublicBaseUrl } from "@/hooks/usePublicBaseUrl";
 import { cn } from "@/lib/utils";
 import { useTheme } from "@/components/theme-provider";
 
@@ -15,7 +16,8 @@ const QRCodeGenerator: React.FC<QRCodeGeneratorProps> = ({ className }) => {
     const { formId, isGenerating } = useFormLink();
     const downloadQrRef = useRef<HTMLDivElement>(null);
     const { theme } = useTheme();
-    const formUrl = formId ? `${window.location.origin}/submit-story/${formId}` : "";
+    const publicBaseUrl = usePublicBaseUrl();
+    const formUrl = formId ? `${publicBaseUrl}/submit-story/${formId}` : "";
 
     const handleDownload = () => {
         if (!downloadQrRef.current) return;

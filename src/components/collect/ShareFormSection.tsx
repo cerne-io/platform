@@ -7,7 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Link, AlertCircle, Info, Loader2, FileText, UserCheck, Wand2, RotateCcw, Calendar as CalendarIcon } from "lucide-react";
 import { useProject } from "@/contexts/ProjectContext";
-import { getPublicFormBaseUrl } from "@/utils/urlUtils";
+import { usePublicBaseUrl } from "@/hooks/usePublicBaseUrl";
 import QRCodeGenerator from "@/components/collect/QRCodeGenerator";
 import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -29,6 +29,7 @@ const ShareFormSection: React.FC<ShareFormSectionProps> = ({
   const { toast } = useToast();
   const { activeProject, currentUserProjectRole } = useProject();
   const isViewer = currentUserProjectRole === 'viewer';
+  const publicBaseUrl = usePublicBaseUrl();
 
   const [isLinkReady, setIsLinkReady] = useState(false);
   const [showSuccessAlert, setShowSuccessAlert] = useState(false);
@@ -94,7 +95,7 @@ const ShareFormSection: React.FC<ShareFormSectionProps> = ({
   }, [searchParams, formId, isLinkReady, isGenerating, generateLink, setSearchParams]);
 
   const getEmbedCode = (path: string) => {
-    const url = `${getPublicFormBaseUrl()}${path}`;
+    const url = `${publicBaseUrl}${path}`;
 
     return `<iframe src="${url}" width="100%" height="800px" frameborder="0"></iframe>`;
   };
@@ -302,14 +303,14 @@ const ShareFormSection: React.FC<ShareFormSectionProps> = ({
               <ShareLinkCard
                 title="Share Form"
                 description="Traditional web form story submission"
-                url={`${getPublicFormBaseUrl()}/submit-story/${formId}`}
+                url={`${publicBaseUrl}/submit-story/${formId}`}
                 embedCode={getEmbedCode(`/submit-story/${formId}`)}
                 icon={FileText}
               />
               <ShareLinkCard
                 title="Share Interviewer"
                 description="AI-guided conversational interview experience"
-                url={`${getPublicFormBaseUrl()}/interview/${formId}`}
+                url={`${publicBaseUrl}/interview/${formId}`}
                 embedCode={getEmbedCode(`/interview/${formId}`)}
                 icon={UserCheck}
               />

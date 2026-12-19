@@ -1,0 +1,65 @@
+{
+  "name": "cerne-desktop",
+  "version": "2.1.1",
+  "description": "Cerne OSS macOS Menu Bar App",
+  "type": "module",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:mac": "electron-builder --mac dmg"
+  },
+  "dependencies": {
+    "@cerne-io/platform": "file:..",
+    "cloudflared": "^0.9.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "io.cerne.platform",
+    "productName": "Cerne",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "main.js",
+      "assets/**/*"
+    ],
+    "asarUnpack": [
+      "**/node_modules/@electric-sql/pglite/**",
+      "**/node_modules/cloudflared/**"
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "assets/icon.icns",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false
+    },
+    "dmg": {
+      "title": "Cerne OSS",
+      "contents": [
+        {
+          "x": 130,
+          "y": 220
+        },
+        {
+          "x": 410,
+          "y": 220,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    }
+  }
+}

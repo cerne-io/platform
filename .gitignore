@@ -9,11 +9,13 @@ lerna-debug.log*
 
 # Dependencies
 node_modules
+desktop/node_modules
 .pnp
 .pnp.js
 
 # Build & distribution
 dist
+desktop/dist
 dist-server
 dist-ssr
 data/
