@@ -1,4 +1,4 @@
-import { app, Tray, Menu, shell, clipboard, nativeImage, dialog } from 'electron';
+import { app, Tray, Menu, shell, clipboard, nativeImage, dialog, BrowserWindow } from 'electron';
 import { bin as cloudflaredBin, install as installCloudflared } from 'cloudflared';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -238,6 +238,48 @@ async function startCerneServer() {
   server = await startServer({ port: PORT, dataDir, distDir });
 }
 
+// Keep a focused window open on Linux/Wayland so clipboard writes succeed and stay alive until closed
+let passwordWindow = null;
+function showLinuxPasswordWindow(password) {
+  if (passwordWindow && !passwordWindow.isDestroyed()) {
+    passwordWindow.focus();
+    return;
+  }
+
+  const escaped = password.replace(/[&<>"']/g, (ch) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+  ));
+  const html = `<!doctype html><meta charset="utf-8"><style>
+    body{font:14px system-ui,sans-serif;margin:16px;color:#111;background:#fff}
+    input{width:100%;box-sizing:border-box;padding:8px;font:14px monospace;margin:8px 0 12px}
+    a{display:inline-block;padding:6px 14px;margin-right:8px;border:1px solid #ccc;border-radius:4px;color:inherit;text-decoration:none}
+    a.primary{background:#111;color:#fff;border-color:#111}
+  </style><div>Admin password (keep open to paste on Wayland):</div>
+  <input readonly value="${escaped}">
+  <a class="primary" href="cerne-action://copy">Copy</a><a href="cerne-action://close">Close</a>`;
+
+  passwordWindow = new BrowserWindow({
+    width: 380,
+    height: 160,
+    title: 'Admin Password',
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    autoHideMenuBar: true,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  passwordWindow.on('closed', () => { passwordWindow = null; });
+  passwordWindow.webContents.on('will-navigate', (e, url) => {
+    e.preventDefault();
+    if (url === 'cerne-action://copy') {
+      clipboard.writeText(password);
+    } else if (url === 'cerne-action://close' && passwordWindow && !passwordWindow.isDestroyed()) {
+      passwordWindow.close();
+    }
+  });
+  void passwordWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+}
+
 function rebuildTrayMenu() {
   if (!tray) return;
 
@@ -277,8 +319,10 @@ function rebuildTrayMenu() {
     {
       label: 'Copy Admin Password',
       click: () => {
-        if (adminPassword) {
-          clipboard.writeText(adminPassword);
+        if (!adminPassword) return;
+        clipboard.writeText(adminPassword);
+        if (process.platform === 'linux') {
+          showLinuxPasswordWindow(adminPassword);
         }
       },
     },
