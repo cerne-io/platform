@@ -1,6 +1,9 @@
 {
   "name": "cerne-desktop",
   "version": "2.2.0",
+  "homepage": "https://cerne.io",
+  "author": "Hosting Learning OÜ <team@cerne.io>",
+  "desktopName": "cerne.desktop",
   "description": "Cerne OSS macOS Menu Bar App",
   "type": "module",
   "main": "main.js",
@@ -77,7 +80,8 @@
     "linux": {
       "target": ["AppImage", "deb"],
       "icon": "assets/icon.png",
-      "category": "Utility"
+      "category": "Utility",
+      "syncDesktopName": true
     }
   }
 }
