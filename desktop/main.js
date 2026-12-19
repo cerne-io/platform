@@ -224,7 +224,7 @@ function resolveDistDir() {
 
 async function startCerneServer() {
   const userDataDir = app.getPath('userData');
-  // Store PGlite data in ~/Library/Application Support/Cerne/pgdata
+  // Store PGlite data under the OS userData dir (e.g. ~/Library/Application Support/Cerne/pgdata on macOS)
   const dataDir = path.join(userDataDir, 'pgdata');
   const distDir = resolveDistDir();
 
@@ -301,11 +301,16 @@ function rebuildTrayMenu() {
 function createTray(dataDir) {
   serverDataDir = dataDir;
 
-  // Use a 16x16 (and 32x32 @2x) monochrome PNG named iconTemplate.png
-  // macOS automatically adapts "Template" images for Light and Dark Mode
-  const iconPath = path.join(__dirname, 'assets', 'iconTemplate.png');
-  const icon = nativeImage.createFromPath(iconPath);
-  icon.setTemplateImage(true);
+  const iconFile =
+    process.platform === 'darwin'
+      ? 'iconTemplate.png'
+      : process.platform === 'win32'
+        ? 'icon.ico'
+        : 'icon.png';
+  const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', iconFile));
+  if (process.platform === 'darwin') {
+    icon.setTemplateImage(true);
+  }
 
   tray = new Tray(icon);
   tray.setToolTip('Cerne OSS');

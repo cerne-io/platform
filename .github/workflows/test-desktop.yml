@@ -1,0 +1,33 @@
+name: Test Desktop Builds
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            cmd: npx electron-builder --win nsis --publish never
+            files: desktop/dist/*.exe
+          - os: ubuntu-latest
+            cmd: npx electron-builder --linux AppImage deb --publish never
+            files: |
+              desktop/dist/*.AppImage
+              desktop/dist/*.deb
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - working-directory: desktop
+        run: npm install
+      - working-directory: desktop
+        run: ${{ matrix.cmd }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cerne-${{ matrix.os }}
+          path: ${{ matrix.files }}

@@ -1,17 +1,16 @@
-name: Publish to npm
+name: Publish to npm and Desktop
 
 on:
   push:
     tags:
       - "v*.*.*"
 
-permissions:
-  contents: read
-  id-token: write # Required for npm provenance attestation
-
 jobs:
   publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # Required for npm provenance attestation & Trusted Publishing
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -50,3 +49,47 @@ jobs:
           else
             npm publish --provenance --access public
           fi
+
+  build-desktop:
+    needs: publish
+    environment: mainenv
+    permissions:
+      contents: write # Required to upload installers to GitHub Releases
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            cmd: npx electron-builder --mac dmg --arm64 --publish always
+          - os: windows-latest
+            cmd: npx electron-builder --win nsis --publish always
+          - os: ubuntu-latest
+            cmd: npx electron-builder --linux AppImage deb --publish always
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Wait briefly for npm registry propagation
+        shell: bash
+        run: sleep 15
+
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: npm install
+
+      - name: Build and publish installer
+        working-directory: desktop
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: ${{ matrix.cmd }}
