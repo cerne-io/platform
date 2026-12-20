@@ -194,11 +194,9 @@ npm run test:e2e    # Headless Chromium smoke suite against built bundle
 
 ## Code Signing
 
-Free code signing for Windows installers is provided by
-[SignPath.io](https://signpath.io/), with a certificate by
-[SignPath Foundation](https://signpath.org/) (pending approval; current releases
-are unsigned). See [code-signing-policy.md](code-signing-policy.md) for our
-signing process, roles, and privacy policy.
+Windows desktop installers are currently unsigned, so Windows SmartScreen will
+display a warning on first launch. Click **More info → Run anyway** to proceed
+with installation.
 
 ## Trademark Notice
 
