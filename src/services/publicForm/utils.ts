@@ -1,5 +1,6 @@
 
 import { SliderQuestion, ParticipantQuestion, TriangleQuestion } from "../types/designTypes";
+import type { CerneBuilderQuestion } from "@/components/design/form-builder/types";
 import { isPlainObject } from "./types";
 import { debugLog, debugError } from "@/utils/debugLogger";
 
@@ -196,4 +197,22 @@ export const extractIncludePreferNotToSay = (response: unknown): boolean => {
   } catch {
     return true;
   }
+};
+
+/**
+ * Unwraps form-builder-questions payloads from bare array, `.questions`, or `.formBuilderQuestions`.
+ */
+export const extractFormBuilderQuestions = (raw: unknown): CerneBuilderQuestion[] | undefined => {
+  if (Array.isArray(raw)) {
+    return raw as CerneBuilderQuestion[];
+  }
+  if (isPlainObject(raw)) {
+    if (Array.isArray(raw.questions)) {
+      return raw.questions as CerneBuilderQuestion[];
+    }
+    if (Array.isArray(raw.formBuilderQuestions)) {
+      return raw.formBuilderQuestions as CerneBuilderQuestion[];
+    }
+  }
+  return undefined;
 };

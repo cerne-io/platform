@@ -12,6 +12,7 @@ import { createAdminAuth } from "./middleware/adminAuth.ts";
 import { createRateLimiter } from "./middleware/rateLimit.ts";
 import { createDbAdapterRoutes } from "./routes/dbAdapter.ts";
 import { createAiRoutes } from "./routes/ai.ts";
+import { createFormsRoutes } from "./routes/forms.ts";
 import { createPublicRoutes } from "./routes/public.ts";
 import { createRpcRoutes } from "./routes/rpc.ts";
 import { createSettingsRoutes } from "./routes/settings.ts";
@@ -154,6 +155,9 @@ export async function createApp(
 
   app.use("/api/db/*", auth.requireAdminAuth);
   app.route("/api/db", createDbAdapterRoutes(db));
+
+  app.use("/api/forms/*", auth.requireAdminAuth);
+  app.route("/api/forms", createFormsRoutes(db));
 
   app.use("/api/settings/*", auth.requireAdminAuth);
   app.route("/api/settings", createSettingsRoutes({ db, tokenEncryptionKey }));

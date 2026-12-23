@@ -8,7 +8,7 @@ export interface PublicFormData {
   sliderQuestions: SliderQuestion[];
   participantQuestions: ParticipantQuestion[];
   triangleQuestions: TriangleQuestion[];
-  questionType?: 'slider' | 'triangle' | 'both' | null;
+  questionType?: 'slider' | 'triangle' | 'both' | 'none' | null;
   includePreferNotToSay?: boolean;
   languages?: ProjectLanguages;
   formBuilderQuestions?: CerneBuilderQuestion[];

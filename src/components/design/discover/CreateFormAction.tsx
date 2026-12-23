@@ -91,7 +91,7 @@ export const CreateFormAction: React.FC<CreateFormActionProps> = ({
   useEffect(() => {
     if (!projectId) return;
     void getQuestionType(projectId).then((saved) => {
-      if (saved) setQuestionType(saved);
+      if (saved && saved !== 'none') setQuestionType(saved);
     });
   }, [projectId]);
 

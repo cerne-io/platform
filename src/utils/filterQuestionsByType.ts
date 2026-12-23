@@ -8,6 +8,7 @@ import { SliderQuestion, TriangleQuestion } from '@/services/types/designTypes';
  *  - 'slider'   → slider questions only, triangles = []
  *  - 'triangle' → triangle questions only, sliders = []
  *  - 'both'     → both arrays unchanged
+ *  - 'none'     → both arrays = []
  *  - null/undefined → backward-compat: pass both through unchanged
  */
 export function filterQuestionsByType(
@@ -20,7 +21,7 @@ export function filterQuestionsByType(
     return { sliderQuestions, triangleQuestions };
   }
   return {
-    sliderQuestions: questionType === 'triangle' ? [] : sliderQuestions,
-    triangleQuestions: questionType === 'slider' ? [] : triangleQuestions,
+    sliderQuestions: (questionType === 'triangle' || questionType === 'none') ? [] : sliderQuestions,
+    triangleQuestions: (questionType === 'slider' || questionType === 'none') ? [] : triangleQuestions,
   };
 }

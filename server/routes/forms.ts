@@ -1,0 +1,283 @@
+import type { PGlite } from "@electric-sql/pglite";
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { z } from "zod";
+import {
+  CerneFileSchema,
+  MAX_CERNE_FILE_BYTES,
+  parseCerneJsonString,
+} from "../../src/utils/cerneFormat/schema.ts";
+import {
+  deriveLegacyActivityPayloads,
+  deserializeCerneFileToForm,
+} from "../../src/utils/cerneFormat/mapper.ts";
+
+const MAX_HTTP_BODY_BYTES = 256 * 1024;
+const uuidSchema = z.string().uuid();
+
+const jsonImportBodySchema = z.object({
+  cerne: z.unknown(),
+  projectName: z.string().trim().min(1).max(150).optional(),
+  projectDescription: z.string().trim().max(1000).optional(),
+  targetProjectId: uuidSchema.optional(),
+});
+
+async function upsertActivity(
+  tx: { query: PGlite["query"] },
+  projectId: string,
+  phaseId: string,
+  stepId: string,
+  activityId: string,
+  responseData: unknown
+): Promise<void> {
+  await tx.query(
+    `INSERT INTO public.activity_responses (
+       ar_project_id, ar_phase_id, ar_step_id, ar_activity_id, ar_response, updated_at
+     ) VALUES ($1::uuid, $2::text, $3::text, $4::text, $5::jsonb, now())
+     ON CONFLICT (ar_project_id, ar_phase_id, ar_step_id, ar_activity_id)
+     DO UPDATE SET ar_response = EXCLUDED.ar_response, updated_at = now()`,
+    [projectId, phaseId, stepId, activityId, JSON.stringify(responseData ?? {})]
+  );
+}
+
+export function createFormsRoutes(db: PGlite): Hono {
+  const router = new Hono();
+
+  router.post(
+    "/import",
+    bodyLimit({
+      maxSize: MAX_HTTP_BODY_BYTES,
+      onError: (c) => c.json({ error: "File exceeds the 250 KB limit." }, 413),
+    }),
+    async (c) => {
+      const contentType = c.req.header("content-type") || "";
+      let rawCerne: unknown;
+      let projectName: string | undefined;
+      let projectDescription: string | undefined;
+      let targetProjectId: string | undefined;
+
+      if (contentType.includes("multipart/form-data")) {
+        const body = await c.req.parseBody();
+        const file = body["file"];
+        if (!(file instanceof File)) {
+          return c.json({ error: "Missing .cerne file upload." }, 400);
+        }
+        if (file.size === 0 || file.size > MAX_CERNE_FILE_BYTES) {
+          return c.json(
+            {
+              error:
+                file.size === 0
+                  ? "The selected file is empty."
+                  : "File exceeds the 250 KB limit.",
+            },
+            file.size > MAX_CERNE_FILE_BYTES ? 413 : 400
+          );
+        }
+        const parsedFile = parseCerneJsonString(await file.text());
+        if (!parsedFile.ok) {
+          return c.json(
+            { error: parsedFile.error, details: parsedFile.fieldErrors },
+            parsedFile.error.includes("not valid JSON") || parsedFile.error.includes("empty")
+              ? 400
+              : 422
+          );
+        }
+        rawCerne = parsedFile.data;
+        if (typeof body["projectName"] === "string" && body["projectName"].trim()) {
+          projectName = body["projectName"].trim().slice(0, 150);
+        }
+        if (typeof body["projectDescription"] === "string") {
+          projectDescription = body["projectDescription"].trim().slice(0, 1000);
+        }
+        if (typeof body["targetProjectId"] === "string" && body["targetProjectId"].trim()) {
+          const idCheck = uuidSchema.safeParse(body["targetProjectId"].trim());
+          if (!idCheck.success) {
+            return c.json({ error: "Invalid targetProjectId." }, 400);
+          }
+          targetProjectId = idCheck.data;
+        }
+      } else {
+        let parsedBody: unknown;
+        try {
+          parsedBody = await c.req.json();
+        } catch {
+          return c.json({ error: "File is not valid JSON." }, 400);
+        }
+        const envelope = jsonImportBodySchema.safeParse(parsedBody);
+        if (!envelope.success) {
+          return c.json(
+            {
+              error: "Invalid import request body.",
+              details: envelope.error.flatten().fieldErrors,
+            },
+            400
+          );
+        }
+        rawCerne = envelope.data.cerne;
+        projectName = envelope.data.projectName;
+        projectDescription = envelope.data.projectDescription;
+        targetProjectId = envelope.data.targetProjectId;
+      }
+
+      const cerneJson = JSON.stringify(rawCerne ?? null);
+      if (new TextEncoder().encode(cerneJson).byteLength > MAX_CERNE_FILE_BYTES) {
+        return c.json({ error: "File exceeds the 250 KB limit." }, 413);
+      }
+
+      const validated = CerneFileSchema.safeParse(rawCerne);
+      if (!validated.success) {
+        return c.json(
+          {
+            error: "This does not look like a valid Cerne form file.",
+            details: validated.error.flatten().fieldErrors,
+          },
+          422
+        );
+      }
+
+      const deserialized = deserializeCerneFileToForm(validated.data);
+      const derived = deriveLegacyActivityPayloads(deserialized.questions, deserialized.languages);
+      const resolvedName = projectName || deserialized.title;
+      const resolvedDesc = projectDescription ?? deserialized.description;
+
+      try {
+        const result = await db.transaction(async (tx): Promise<
+          | { kind: "ok"; project: Record<string, unknown> }
+          | { kind: "not_found" }
+          | { kind: "template" }
+        > => {
+          let projectRow: Record<string, unknown>;
+
+          if (targetProjectId) {
+            const lookup = await tx.query<Record<string, unknown>>(
+              `SELECT * FROM public.projects WHERE id = $1::uuid`,
+              [targetProjectId]
+            );
+            if (!lookup.rows[0]) {
+              return { kind: "not_found" };
+            }
+            if (lookup.rows[0].is_template === true) {
+              return { kind: "template" };
+            }
+            const existing = await tx.query<Record<string, unknown>>(
+              `UPDATE public.projects
+               SET updated_at = now()
+               WHERE id = $1::uuid
+               RETURNING *`,
+              [targetProjectId]
+            );
+            projectRow = existing.rows[0];
+          } else {
+            const created = await tx.query<Record<string, unknown>>(
+              `INSERT INTO public.projects (user_id, name, description, is_template)
+               VALUES (auth.uid(), $1::text, $2::text, false)
+               RETURNING *`,
+              [resolvedName, resolvedDesc]
+            );
+            projectRow = created.rows[0];
+          }
+
+          const projectId = String(projectRow.id);
+
+          await upsertActivity(tx, projectId, "build", "form-appearance", "form-languages", deserialized.languages);
+          await upsertActivity(tx, projectId, "design", "form-builder", "form-builder-questions", deserialized.questions);
+          await upsertActivity(tx, projectId, "collection", "public-form", "form-builder-questions", deserialized.questions);
+
+          if (derived.storyQuestion !== null) {
+            await upsertActivity(tx, projectId, "design", "story-question", "story-questions", {
+              story_question: derived.storyQuestion,
+            });
+            await upsertActivity(tx, projectId, "collection", "story-questions", "story-questions", {
+              question: derived.storyQuestion,
+            });
+            await upsertActivity(tx, projectId, "collection", "public-form", "story-question", {
+              question: derived.storyQuestion,
+            });
+          }
+
+          await upsertActivity(tx, projectId, "design", "questions", "slider-questions", {
+            sliderQuestions: derived.sliderQuestions,
+          });
+          await upsertActivity(tx, projectId, "collection", "public-form", "slider-questions", {
+            sliderQuestions: derived.sliderQuestions,
+          });
+
+          await upsertActivity(tx, projectId, "design", "questions", "triangle-questions", {
+            triangleQuestions: derived.triangleQuestions,
+          });
+          await upsertActivity(tx, projectId, "collection", "public-form", "triangle-questions", {
+            triangleQuestions: derived.triangleQuestions,
+          });
+
+          await upsertActivity(tx, projectId, "design", "questions", "participant-questions", {
+            participantQuestions: derived.participantQuestions,
+            includePreferNotToSay: derived.hasAnyOptOut,
+          });
+          await upsertActivity(
+            tx,
+            projectId,
+            "collection",
+            "questions",
+            "participant-questions",
+            derived.participantQuestions
+          );
+          await upsertActivity(tx, projectId, "collection", "public-form", "participant-questions", {
+            participantQuestions: derived.participantQuestions,
+            includePreferNotToSay: derived.hasAnyOptOut,
+          });
+
+          await upsertActivity(tx, projectId, "design", "questions", "question-type", {
+            questionType: derived.questionType,
+          });
+          await upsertActivity(tx, projectId, "collection", "public-form", "question-type", {
+            questionType: derived.questionType,
+          });
+
+          if (deserialized.appearance) {
+            await upsertActivity(tx, projectId, "build", "form-appearance", "form-appearance-editor", {
+              ...deserialized.appearance,
+              logoUrl: "",
+            });
+          }
+
+          if (deserialized.importMetadata) {
+            await upsertActivity(
+              tx,
+              projectId,
+              "design",
+              "form-import",
+              "cerne-import-metadata",
+              deserialized.importMetadata
+            );
+          }
+
+          return { kind: "ok", project: projectRow };
+        });
+
+        if (result.kind === "not_found") {
+          return c.json({ error: "Target project not found." }, 404);
+        }
+        if (result.kind === "template") {
+          return c.json({ error: "Cannot import directly into a template project." }, 400);
+        }
+
+        return c.json(
+          {
+            project: result.project,
+            questions: deserialized.questions,
+            languages: deserialized.languages,
+            appearance: deserialized.appearance,
+            importMetadata: deserialized.importMetadata,
+            status: "imported",
+          },
+          targetProjectId ? 200 : 201
+        );
+      } catch (err) {
+        console.error("[forms] Failed to import .cerne form:", err);
+        return c.json({ error: "Could not save imported form." }, 500);
+      }
+    }
+  );
+
+  return router;
+}

@@ -4,7 +4,7 @@ import { debugError, debugLog } from "@/utils/debugLogger";
 import { PUBLIC_ACTIVITY_IDS } from "@/services/publicForm/constants";
 
 
-export type QuestionType = 'slider' | 'triangle' | 'both';
+export type QuestionType = 'slider' | 'triangle' | 'both' | 'none';
 
 /**
  * Get the selected question type for a project

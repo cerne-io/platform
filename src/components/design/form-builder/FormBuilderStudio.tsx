@@ -20,12 +20,14 @@ import { InspectorPanel } from './InspectorPanel';
 import { useProject } from '@/contexts/ProjectContext';
 import { getProjectLanguages, ProjectLanguages, DEFAULT_LANGUAGES } from '@/services/formLanguageService';
 import { saveActivityResponse } from '@/services/supabaseSync/operations/save/saveActivityResponse';
-import { saveQuestionType, QuestionType } from '@/services/formConfig/questionTypeService';
-import { safeParseStoryQuestion } from '@/utils/formLocalization';
-import { saveStoryQuestionWithSync } from '@/services/sync/storyQuestionSyncService';
-import { saveSliderQuestionsWithSync } from '@/services/sync/sliderQuestionsSyncService';
-import { saveTriangleQuestionsWithSync } from '@/services/sync/triangleQuestionsSyncService';
-import { saveParticipantQuestionsWithSync } from '@/services/sync/participantQuestionsSyncService';
+import {
+  exportProjectAsCerne,
+  importCerneIntoExistingProject,
+  publishFormStructureToProject,
+} from '@/services/cerneFormatService';
+import { ImportCerneDialog } from '@/components/cerne-format/ImportCerneDialog';
+import { reconstructBuilderQuestionsFromFormData } from '@/utils/cerneFormat/mapper';
+import type { CerneFile } from '@/utils/cerneFormat/schema';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/components/ui/use-toast';
 import { useInvalidateDesign } from '@/hooks/mutations/useInvalidateDesign';
@@ -34,7 +36,7 @@ import { sliderQuestionsQueryKey } from '@/hooks/queries/useSliderQuestionsQuery
 import { participantQuestionsQueryKey } from '@/hooks/queries/useParticipantQuestionsQuery';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
-import { Eye, Loader2, CheckCircle2, AlertCircle, PlusCircle, Save, AlignLeft, SlidersHorizontal, Triangle, Users } from 'lucide-react';
+import { Eye, Loader2, CheckCircle2, AlertCircle, PlusCircle, Save, AlignLeft, SlidersHorizontal, Triangle, Users, Upload, Download } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import {
   AlertDialog,
@@ -48,7 +50,6 @@ import {
 } from '@/components/ui/alert-dialog';
 import { FormProvider } from '@/contexts/form';
 import StoryForm from '@/components/collect/StoryForm';
-import { SliderQuestion, TriangleQuestion, ParticipantQuestion } from '@/services/types/designTypes';
 
 interface FormBuilderStudioProps {
   projectId?: string;
@@ -222,6 +223,7 @@ export const FormBuilderStudio: React.FC<FormBuilderStudioProps> = ({ projectId:
   const [hasLoadedInitial, setHasLoadedInitial] = useState(false);
   const [isAlertOpen, setIsAlertOpen] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
 
   const { toast } = useToast();
 
@@ -281,226 +283,25 @@ export const FormBuilderStudio: React.FC<FormBuilderStudioProps> = ({ projectId:
   useEffect(() => {
     if (!initialFormData || hasLoadedInitial) return;
 
-    const loaded: CerneBuilderQuestion[] = [];
     const defaultLang = languages.defaultLanguage || 'en';
+    const hasSavedCanvas =
+      Array.isArray(initialFormData.formBuilderQuestions) &&
+      initialFormData.formBuilderQuestions.length > 0;
 
-    function unpackLocalizedField(
-      raw: unknown,
-      lang: string
-    ): { primaryText: string; translations: Record<string, string> } {
-      if (raw === null || raw === undefined) {
-        return { primaryText: '', translations: {} };
+    const loaded = reconstructBuilderQuestionsFromFormData(
+      hasSavedCanvas ? initialFormData : { ...initialFormData, formBuilderQuestions: undefined },
+      defaultLang
+    ) as CerneBuilderQuestion[];
+
+    if (!hasSavedCanvas && !loaded.some((q) => q.type === 'emotional-response')) {
+      const insertAt = loaded.findIndex((q) => q.type !== 'story-question');
+      const emotionalQ =
+        initialFormData.emotionalResponseQuestion || createDefaultQuestion('emotional-response');
+      if (insertAt === -1) {
+        loaded.push(emotionalQ);
+      } else {
+        loaded.splice(insertAt, 0, emotionalQ);
       }
-
-      const parsed = safeParseStoryQuestion(raw);
-
-      if (typeof parsed === 'object' && parsed !== null) {
-        const entries = Object.entries(parsed).filter(
-          ([_, v]) => typeof v === 'string' && v.trim() !== ''
-        );
-        if (entries.length > 0) {
-          const primaryText =
-            (typeof parsed[lang] === 'string' ? parsed[lang] : '') ||
-            (typeof parsed['en'] === 'string' ? parsed['en'] : '') ||
-            entries[0][1] ||
-            '';
-
-          const trans: Record<string, string> = {};
-          entries.forEach(([l, text]) => {
-            if (l !== lang && typeof text === 'string') {
-              trans[l] = text;
-            }
-          });
-          return { primaryText, translations: trans };
-        }
-      }
-
-      if (typeof raw === 'string') {
-        const trimmed = raw.trim();
-        if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
-          try {
-            const obj = JSON.parse(trimmed);
-            if (obj && typeof obj === 'object') {
-              return unpackLocalizedField(obj, lang);
-            }
-          } catch {
-            // Keep raw string
-          }
-        }
-        return { primaryText: raw, translations: {} };
-      }
-
-      return { primaryText: String(raw), translations: {} };
-    }
-
-    // Direct restoration if canvas layout already saved
-    if (initialFormData.formBuilderQuestions && initialFormData.formBuilderQuestions.length > 0) {
-      setQuestions(
-        initialFormData.formBuilderQuestions.map((q) =>
-          q.type === 'multiple-choice' &&
-          (q.includePreferNotToSay === true ||
-            q.label === 'Participant Questions' ||
-            q.id?.startsWith('participant-') ||
-            q.id?.startsWith('pq-'))
-            ? { ...q, type: 'participant-questions', includePreferNotToSay: q.includePreferNotToSay ?? true }
-            : q
-        )
-      );
-      setHasLoadedInitial(true);
-      return;
-    }
-
-    // 1. Story Question
-    if (initialFormData.storyQuestion) {
-      const { primaryText, translations } = unpackLocalizedField(
-        initialFormData.storyQuestion,
-        defaultLang
-      );
-
-      if (primaryText.trim()) {
-        const transRecord: Record<string, { label: string }> = {};
-        Object.entries(translations).forEach(([l, t]) => {
-          transRecord[l] = { label: t };
-        });
-
-        loaded.push({
-          id: 'story-question-1',
-          type: 'story-question',
-          label: primaryText,
-          placeholder: 'Please share your experience here...',
-          required: true,
-          translations: Object.keys(transRecord).length > 0 ? transRecord : undefined,
-        });
-      }
-    }
-
-    // 1b. Default Emotional Response
-    if (initialFormData.emotionalResponseQuestion) {
-      loaded.push(initialFormData.emotionalResponseQuestion);
-    } else {
-      loaded.push(createDefaultQuestion('emotional-response'));
-    }
-
-    // 2. Slider Questions
-    if (Array.isArray(initialFormData.sliderQuestions)) {
-      initialFormData.sliderQuestions.forEach((sq: SliderQuestion, idx: number) => {
-        const { primaryText, translations: extraTrans } = unpackLocalizedField(
-          sq.question,
-          defaultLang
-        );
-        const transRecord: CerneBuilderQuestion['translations'] = {};
-        if (sq.translations) {
-          Object.entries(sq.translations).forEach(([l, t]) => {
-            transRecord[l] = {
-              label: t.question,
-              theme: t.theme,
-              leftLabel: t.leftLabel,
-              rightLabel: t.rightLabel,
-            };
-          });
-        }
-        Object.entries(extraTrans).forEach(([l, t]) => {
-          transRecord[l] = { ...(transRecord[l] || {}), label: t };
-        });
-
-        loaded.push({
-          id: `slider-${sq.id || idx + 1}`,
-          type: 'slider',
-          label: primaryText,
-          theme: sq.theme || 'Dimension',
-          required: true,
-          sliderConfig: {
-            leftLabel: sq.leftLabel || 'Low',
-            rightLabel: sq.rightLabel || 'High',
-            min: 0,
-            max: 100,
-            step: 1,
-            defaultValue: sq.sliderValue ?? 50,
-          },
-          translations: Object.keys(transRecord).length > 0 ? transRecord : undefined,
-        });
-      });
-    }
-
-    // 3. Triangle Questions
-    if (Array.isArray(initialFormData.triangleQuestions)) {
-      initialFormData.triangleQuestions.forEach((tq: TriangleQuestion, idx: number) => {
-        const { primaryText, translations: extraTrans } = unpackLocalizedField(
-          tq.question,
-          defaultLang
-        );
-        const transRecord: CerneBuilderQuestion['translations'] = {};
-        if (tq.translations) {
-          Object.entries(tq.translations).forEach(([l, t]) => {
-            transRecord[l] = {
-              label: t.question,
-              theme: t.theme,
-              topLabel: t.topLabel,
-              bottomLeftLabel: t.bottomLeftLabel,
-              bottomRightLabel: t.bottomRightLabel,
-            };
-          });
-        }
-        Object.entries(extraTrans).forEach(([l, t]) => {
-          transRecord[l] = { ...(transRecord[l] || {}), label: t };
-        });
-
-        loaded.push({
-          id: `triangle-${tq.id || idx + 1}`,
-          type: 'triangle',
-          label: primaryText,
-          theme: tq.theme || 'Balance',
-          required: true,
-          triangleConfig: {
-            topLabel: tq.topLabel || 'Top',
-            bottomLeftLabel: tq.bottomLeftLabel || 'Bottom Left',
-            bottomRightLabel: tq.bottomRightLabel || 'Bottom Right',
-            defaultX: tq.defaultX,
-            defaultY: tq.defaultY,
-          },
-          translations: Object.keys(transRecord).length > 0 ? transRecord : undefined,
-        });
-      });
-    }
-
-    // 4. Participant Questions
-    if (Array.isArray(initialFormData.participantQuestions)) {
-      initialFormData.participantQuestions.forEach((pq: ParticipantQuestion, idx: number) => {
-        const { primaryText, translations: extraTrans } = unpackLocalizedField(
-          pq.label,
-          defaultLang
-        );
-        const mergedTrans: Record<string, { label: string }> = {};
-        if (pq.translations) {
-          Object.entries(pq.translations).forEach(([k, v]) => {
-            mergedTrans[k] = { label: v };
-          });
-        }
-        Object.entries(extraTrans).forEach(([l, t]) => {
-          mergedTrans[l] = { ...(mergedTrans[l] || {}), label: t };
-        });
-
-        const includeOptOut = pq.includePreferNotToSay ?? (Boolean(pq.id && pq.id.startsWith('participant-')));
-        const qType: CerneQuestionType =
-          pq.questionType === 'checkboxes' || (pq as unknown as { type?: string }).type === 'checkboxes'
-            ? 'checkboxes'
-            : includeOptOut
-            ? 'participant-questions'
-            : 'multiple-choice';
-
-        loaded.push({
-          id: pq.id || `participant-${idx + 1}`,
-          type: qType,
-          label: primaryText,
-          required: false,
-          includePreferNotToSay: includeOptOut,
-          options: (pq.choices || []).map((c) => {
-            const { primaryText: optText } = unpackLocalizedField(c.label, defaultLang);
-            return { id: c.id, label: optText };
-          }).filter((c) => c.id !== 'prefer-not-to-say'),
-          translations: Object.keys(mergedTrans).length > 0 ? mergedTrans : undefined,
-        });
-      });
     }
 
     // If nothing exists, seed with default story question + 1 slider
@@ -565,125 +366,10 @@ export const FormBuilderStudio: React.FC<FormBuilderStudioProps> = ({ projectId:
     const items = latestQuestionsRef.current;
 
     try {
-      // 1. Extract story question(s)
-      const storyQs = items.filter((q) => q.type === 'story-question');
-      const primaryStoryQ = storyQs[0];
-      if (primaryStoryQ) {
-        const defaultLang = languages.defaultLanguage || 'en';
-        let storyQuestionToSave: string | Record<string, string> = primaryStoryQ.label;
-
-        if (primaryStoryQ.translations && Object.keys(primaryStoryQ.translations).length > 0) {
-          const multiLang: Record<string, string> = {
-            [defaultLang]: primaryStoryQ.label,
-          };
-          Object.entries(primaryStoryQ.translations).forEach(([lang, t]) => {
-            if (t?.label) {
-              multiLang[lang] = t.label;
-            }
-          });
-          storyQuestionToSave = multiLang;
-        }
-
-        await saveStoryQuestionWithSync(projectId, storyQuestionToSave);
-        await saveActivityResponse(projectId, 'design', 'story-question', 'story-questions', {
-          story_question: storyQuestionToSave,
-        });
-      }
-
-      // 2. Extract slider question(s)
-      const sliderQs: SliderQuestion[] = items
-        .filter((q) => q.type === 'slider')
-        .map((q, idx) => ({
-          id: idx + 1,
-          theme: q.theme || 'Dimension',
-          question: q.label,
-          leftLabel: q.sliderConfig?.leftLabel || 'Low',
-          rightLabel: q.sliderConfig?.rightLabel || 'High',
-          sliderValue: q.sliderConfig?.defaultValue ?? 50,
-          translations: q.translations
-            ? Object.fromEntries(
-                Object.entries(q.translations).map(([l, t]) => [
-                  l,
-                  {
-                    question: t.label,
-                    theme: t.theme,
-                    leftLabel: t.leftLabel,
-                    rightLabel: t.rightLabel,
-                  },
-                ])
-              )
-            : undefined,
-        }));
-
-      await saveSliderQuestionsWithSync(projectId, sliderQs);
-
-      // 3. Extract triangle question(s)
-      const triangleQs: TriangleQuestion[] = items
-        .filter((q) => q.type === 'triangle')
-        .map((q, idx) => ({
-          id: idx + 1,
-          theme: q.theme || 'Balance',
-          question: q.label,
-          topLabel: q.triangleConfig?.topLabel || 'Top',
-          bottomLeftLabel: q.triangleConfig?.bottomLeftLabel || 'Bottom Left',
-          bottomRightLabel: q.triangleConfig?.bottomRightLabel || 'Bottom Right',
-          translations: q.translations
-            ? Object.fromEntries(
-                Object.entries(q.translations).map(([l, t]) => [
-                  l,
-                  {
-                    question: t.label,
-                    theme: t.theme,
-                    topLabel: t.topLabel,
-                    bottomLeftLabel: t.bottomLeftLabel,
-                    bottomRightLabel: t.bottomRightLabel,
-                  },
-                ])
-              )
-            : undefined,
-        }));
-
-      await saveTriangleQuestionsWithSync(triangleQs, projectId);
-
-      // 4. Extract participant question(s) & additional choice questions
-      const participantQs: ParticipantQuestion[] = items
-        .filter((q) => q.type === 'participant-questions' || q.type === 'multiple-choice' || q.type === 'checkboxes')
-        .map((q, idx) => ({
-          id: q.id || `participant-${idx + 1}`,
-          label: q.label,
-          questionType: q.type === 'checkboxes' ? 'checkboxes' : 'multiple-choice',
-          includePreferNotToSay: Boolean(q.includePreferNotToSay),
-          choices: (q.options || []).map((opt) => ({
-            id: opt.id,
-            label: opt.label,
-            translations: opt.translations,
-          })),
-          translations: q.translations
-            ? Object.fromEntries(
-                Object.entries(q.translations)
-                  .filter(([, v]) => Boolean(v.label))
-                  .map(([k, v]) => [k, v.label!])
-              )
-            : undefined,
-        }));
-
-      const hasAnyOptOut = participantQs.some((q) => q.includePreferNotToSay);
-      await saveParticipantQuestionsWithSync(projectId, participantQs, hasAnyOptOut);
-
-      // 5. Compute questionType ('slider' | 'triangle' | 'both')
-      let derivedType: QuestionType = 'slider';
-      if (sliderQs.length > 0 && triangleQs.length > 0) {
-        derivedType = 'both';
-      } else if (triangleQs.length > 0) {
-        derivedType = 'triangle';
-      } else {
-        derivedType = 'slider';
-      }
-      await saveQuestionType(projectId, derivedType);
-
-      // 6. Save raw canvas order (both canonical design location and public-form location)
-      await saveActivityResponse(projectId, 'design', 'form-builder', 'form-builder-questions', items);
-      await saveActivityResponse(projectId, 'collection', 'public-form', 'form-builder-questions', items);
+      await publishFormStructureToProject(projectId, {
+        questions: items,
+        languages,
+      });
 
       // Invalidate queries & purge Cloudflare edge cache so /form and interviewer update immediately
       invalidateDesign(projectId);
@@ -888,6 +574,47 @@ export const FormBuilderStudio: React.FC<FormBuilderStudioProps> = ({ projectId:
         </div>
 
         <div className="flex items-center gap-2">
+          {!isReadOnly && !activeProject?.is_template && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5 text-xs font-medium active:scale-[0.98] transition-all duration-150"
+              onClick={() => setIsImportOpen(true)}
+            >
+              <Upload className="h-3.5 w-3.5" /> Import
+            </Button>
+          )}
+
+          {(!isReadOnly || Boolean(activeProject?.is_template)) && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5 text-xs font-medium active:scale-[0.98] transition-all duration-150"
+              onClick={() => {
+                if (!activeProject || latestQuestionsRef.current.length === 0) return;
+                void exportProjectAsCerne(activeProject, latestQuestionsRef.current, languages)
+                  .then(() =>
+                    toast({
+                      title: 'Project design exported',
+                      description: `Downloaded "${activeProject.name}".`,
+                    })
+                  )
+                  .catch((err) =>
+                    toast({
+                      title: 'Export failed',
+                      description: err instanceof Error ? err.message : 'Could not export this form.',
+                      variant: 'destructive',
+                    })
+                  );
+              }}
+              disabled={questions.length === 0}
+            >
+              <Download className="h-3.5 w-3.5" /> Export Design
+            </Button>
+          )}
+
           <Button
             type="button"
             variant="outline"
@@ -1007,6 +734,31 @@ export const FormBuilderStudio: React.FC<FormBuilderStudioProps> = ({ projectId:
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <ImportCerneDialog
+        open={isImportOpen}
+        onOpenChange={setIsImportOpen}
+        mode="replace-current"
+        hasExistingContent={questions.length > 0}
+        hasStories={hasStories}
+        onImport={async ({ cerne }) => {
+          if (!projectId) return;
+          const deserialized = await importCerneIntoExistingProject({ projectId, cerne });
+          setQuestions(deserialized.questions as CerneBuilderQuestion[]);
+          setLanguages(deserialized.languages);
+          setActiveQuestionId(null);
+          setHasLoadedInitial(true);
+          setSaveStatus('saved');
+          invalidateDesign(projectId);
+          void queryClient.invalidateQueries({ queryKey: sliderQuestionsQueryKey(projectId, false) });
+          void queryClient.invalidateQueries({ queryKey: sliderQuestionsQueryKey(projectId, true) });
+          void queryClient.invalidateQueries({ queryKey: participantQuestionsQueryKey(projectId) });
+          toast({
+            title: 'Form imported',
+            description: 'Imported form structure has been published to this project.',
+          });
+        }}
+      />
     </div>
   );
 };

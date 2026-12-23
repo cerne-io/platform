@@ -15,6 +15,8 @@ interface ProjectsContentProps {
   onDeleteProject: (projectId: string) => void;
   onCopyTemplate?: (project: Project) => void;
   onToggleArchive?: (project: Project) => void;
+  onImportClick?: () => void;
+  onExportProject?: (project: Project) => void;
 }
 
 // Using memo to prevent unnecessary re-renders
@@ -28,6 +30,8 @@ const ProjectsContent: React.FC<ProjectsContentProps> = memo(({
   onDeleteProject,
   onCopyTemplate,
   onToggleArchive,
+  onImportClick,
+  onExportProject,
 }) => {
   // Always show loading state on initial load
   if (loading && projects.length === 0) {
@@ -36,7 +40,7 @@ const ProjectsContent: React.FC<ProjectsContentProps> = memo(({
 
   // Check if there are actually any projects to display
   if (!projects || projects.length === 0) {
-    return <EmptyProjectState onCreateClick={onCreateClick} />;
+    return <EmptyProjectState onCreateClick={onCreateClick} onImportClick={onImportClick} />;
   }
 
   return (
@@ -48,7 +52,9 @@ const ProjectsContent: React.FC<ProjectsContentProps> = memo(({
       onCopyTemplate={onCopyTemplate}
       projectOwners={projectOwners}
       onCreateClick={onCreateClick}
+      onImportClick={onImportClick}
       onToggleArchive={onToggleArchive}
+      onExport={onExportProject}
     />
   );
 });

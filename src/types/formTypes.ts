@@ -18,7 +18,7 @@ export interface FormDataState {
   isLoading: boolean;
   error?: string | null;
   appearance?: FormAppearance;
-  questionType?: 'slider' | 'triangle' | 'both' | null;
+  questionType?: 'slider' | 'triangle' | 'both' | 'none' | null;
   languages?: ProjectLanguages;
   formBuilderQuestions?: CerneBuilderQuestion[];
   emotionalResponseQuestion?: CerneBuilderQuestion | null;

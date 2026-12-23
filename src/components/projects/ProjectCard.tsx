@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { Project } from "@/types/project";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Edit, Trash2, BookOpen, MoreVertical, Archive } from "lucide-react";
+import { Edit, Trash2, BookOpen, MoreVertical, Archive, Download } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import {
   DropdownMenu,
@@ -25,6 +25,7 @@ interface ProjectCardProps {
   onOpen: (project: Project) => void;
   setProjectToDelete: (project: Project) => void;
   onToggleArchive?: (project: Project) => void;
+  onExport?: (project: Project) => void;
 }
 
 const ProjectCard: React.FC<ProjectCardProps> = ({
@@ -37,6 +38,7 @@ const ProjectCard: React.FC<ProjectCardProps> = ({
   onOpen,
   setProjectToDelete,
   onToggleArchive,
+  onExport,
 }) => {
   const lifetimeStories = project.lifetime_stories_collected ?? project.stories_count ?? 0;
 
@@ -102,6 +104,18 @@ const ProjectCard: React.FC<ProjectCardProps> = ({
               >
                 <Archive size={14} className="mr-2" />
                 {project.is_archived ? "Unarchive" : "Archive"}
+              </DropdownMenuItem>
+            )}
+            {onExport && (
+              <DropdownMenuItem
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onExport(project);
+                }}
+                className="cursor-pointer"
+              >
+                <Download size={14} className="mr-2" />
+                Export Project Design
               </DropdownMenuItem>
             )}
             <DropdownMenuItem

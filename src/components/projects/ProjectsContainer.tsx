@@ -2,13 +2,17 @@ import { debugLog } from "@/utils/debugLogger";
 import { Button } from "@/components/ui/button";
 
 import { useState, useEffect } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
+import { useProject } from "@/contexts/ProjectContext";
 import { Project } from "@/types/project";
 import { useProjects } from "@/hooks/useProjects";
 import ProjectFormDialog from "./ProjectFormDialog";
 import ProjectsContent from "./ProjectsContent";
 import CopyTemplateDialog from "./CopyTemplateDialog";
+import { ImportCerneDialog } from "@/components/cerne-format/ImportCerneDialog";
+import { exportProjectAsCerne, importCerneAsNewProject } from "@/services/cerneFormatService";
+import type { CerneFile } from "@/utils/cerneFormat/schema";
 
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/components/ui/use-toast";
@@ -17,6 +21,8 @@ import { projectsQueryKey } from "@/hooks/queries/useProjectsQuery";
 
 const ProjectsContainer = () => {
   const { user } = useAuth();
+  const { setActiveProject } = useProject();
+  const navigate = useNavigate();
   const isAdmin = Boolean(user);
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -35,6 +41,7 @@ const ProjectsContainer = () => {
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isCopyDialogOpen, setIsCopyDialogOpen] = useState(false);
+  const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
   const [currentProject, setCurrentProject] = useState<Project | null>(null);
   const [templateToCopy, setTemplateToCopy] = useState<Project | null>(null);
   const [isTemplateDialog, setIsTemplateDialog] = useState(false);
@@ -150,6 +157,41 @@ const ProjectsContainer = () => {
     });
   };
 
+  const handleImportCerne = async (payload: {
+    cerne: CerneFile;
+    projectName: string;
+    projectDescription: string;
+  }) => {
+    const newProject = await importCerneAsNewProject({
+      cerne: payload.cerne,
+      projectName: payload.projectName,
+      projectDescription: payload.projectDescription,
+    });
+    await queryClient.invalidateQueries({ queryKey: projectsQueryKey });
+    toast({
+      title: "Project design imported",
+      description: `Created "${newProject.name}" from your file.`,
+    });
+    setActiveProject(newProject);
+    navigate("/design?step=form-builder");
+  };
+
+  const handleExportProject = async (project: Project) => {
+    try {
+      await exportProjectAsCerne(project);
+      toast({
+        title: "Project design exported",
+        description: `Downloaded "${project.name}".`,
+      });
+    } catch (err) {
+      toast({
+        title: "Export failed",
+        description: err instanceof Error ? err.message : "Could not export this form.",
+        variant: "destructive",
+      });
+    }
+  };
+
   return (
     <>
       <div className="space-y-8">
@@ -197,6 +239,8 @@ const ProjectsContainer = () => {
             onCopyTemplate={handleCopyTemplate}
             projectOwners={projectOwners}
             onToggleArchive={(project) => void handleToggleArchive(project)}
+            onImportClick={() => setIsImportDialogOpen(true)}
+            onExportProject={(project) => void handleExportProject(project)}
           />
         </div>
       </div>
@@ -232,6 +276,14 @@ const ProjectsContainer = () => {
         project={currentProject}
         mode="edit"
         isTemplate={currentProject?.is_template}
+      />
+
+      {/* Import .cerne Form Dialog */}
+      <ImportCerneDialog
+        open={isImportDialogOpen}
+        onOpenChange={setIsImportDialogOpen}
+        mode="new-project"
+        onImport={handleImportCerne}
       />
     </>
   );
