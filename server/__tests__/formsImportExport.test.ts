@@ -1,8 +1,9 @@
 import type { PGlite } from "@electric-sql/pglite";
 import type { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { initDatabase } from "../db/migrate.ts";
 import { createApp } from "../index.ts";
+import { createPendingImportStore } from "../routes/forms.ts";
 import { MAX_CERNE_FILE_BYTES } from "../../src/utils/cerneFormat/schema.ts";
 
 function extractCookiePair(setCookieHeader: string | null): string {
@@ -217,5 +218,59 @@ describe("OSS /api/forms/import route", () => {
       [templateId]
     );
     expect(rows.rows).toHaveLength(0);
+  });
+
+  it("consumes pending-import tokens once and requires admin auth", async () => {
+    const pendingImports = createPendingImportStore();
+    const token = pendingImports.queue(JSON.stringify(sampleCerneForm));
+    const { app } = await setup({ adminPassword: "secret-password", pendingImports });
+
+    const unauth = await app.request(`/api/forms/pending-import/${token}`);
+    expect(unauth.status).toBe(401);
+
+    const login = await app.request("/api/auth/unlock", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: "secret-password" }),
+    });
+    const cookie = extractCookiePair(login.headers.get("set-cookie"));
+
+    const first = await app.request(`/api/forms/pending-import/${token}`, {
+      headers: { cookie },
+    });
+    expect(first.status).toBe(200);
+    const firstBody = (await first.json()) as { rawText: string };
+    expect(JSON.parse(firstBody.rawText).metadata.title).toBe("OSS Imported Inquiry");
+
+    // Single-use: second request must 404
+    const second = await app.request(`/api/forms/pending-import/${token}`, {
+      headers: { cookie },
+    });
+    expect(second.status).toBe(404);
+
+    const badToken = await app.request("/api/forms/pending-import/not-a-uuid", {
+      headers: { cookie },
+    });
+    expect(badToken.status).toBe(404);
+  });
+
+  it("enforces size limits, max-queue eviction, and TTL expiry in createPendingImportStore", () => {
+    vi.useFakeTimers();
+    try {
+      const store = createPendingImportStore();
+
+      expect(() => store.queue("")).toThrow("empty");
+      expect(() => store.queue("x".repeat(MAX_CERNE_FILE_BYTES + 1))).toThrow("250 KB");
+
+      const tokens = Array.from({ length: 11 }, (_, i) => store.queue(`{"n":${i}}`));
+      expect(store.consume(tokens[0])).toBeNull();
+      expect(store.consume(tokens[10])).toBe('{"n":10}');
+
+      const expiring = store.queue('{"exp":true}');
+      vi.advanceTimersByTime(10 * 60 * 1000 + 1);
+      expect(store.consume(expiring)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

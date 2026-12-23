@@ -12,7 +12,7 @@ import { createAdminAuth } from "./middleware/adminAuth.ts";
 import { createRateLimiter } from "./middleware/rateLimit.ts";
 import { createDbAdapterRoutes } from "./routes/dbAdapter.ts";
 import { createAiRoutes } from "./routes/ai.ts";
-import { createFormsRoutes } from "./routes/forms.ts";
+import { createFormsRoutes, createPendingImportStore, type PendingImportStore } from "./routes/forms.ts";
 import { createPublicRoutes } from "./routes/public.ts";
 import { createRpcRoutes } from "./routes/rpc.ts";
 import { createSettingsRoutes } from "./routes/settings.ts";
@@ -26,6 +26,7 @@ export interface ServerConfig {
   trustProxy?: boolean;
   distDir?: string;
   getPublicUrl?: () => string | null;
+  pendingImports?: PendingImportStore;
   /** Override rate limit thresholds (useful in tests). */
   rateLimits?: {
     unlockMax?: number;
@@ -157,7 +158,7 @@ export async function createApp(
   app.route("/api/db", createDbAdapterRoutes(db));
 
   app.use("/api/forms/*", auth.requireAdminAuth);
-  app.route("/api/forms", createFormsRoutes(db));
+  app.route("/api/forms", createFormsRoutes(db, config.pendingImports));
 
   app.use("/api/settings/*", auth.requireAdminAuth);
   app.route("/api/settings", createSettingsRoutes({ db, tokenEncryptionKey }));
@@ -202,6 +203,7 @@ export interface RunningServer {
   dataDir: string;
   close: () => Promise<void>;
   setPublicUrl: (url: string | null) => void;
+  queuePendingImport: (rawText: string) => string;
 }
 
 export async function startServer(
@@ -227,12 +229,14 @@ export async function startServer(
     publicUrl = trimmed ? trimmed.replace(/\/+$/, "") : null;
   };
 
+  const pendingImports = createPendingImportStore();
   const seedSampleProject =
     options.seedSampleProject ?? process.env.SEED_SAMPLE_PROJECT !== "false";
   const db = await initDatabase(dataDir, { seedSampleProject });
   const app = await createApp(db, {
     distDir,
     getPublicUrl: () => publicUrl,
+    pendingImports,
   });
 
   const port = Number(options.port ?? process.env.PORT ?? 3000);
@@ -266,7 +270,13 @@ export async function startServer(
     return closePromise;
   };
 
-  return { port, dataDir, close, setPublicUrl };
+  return {
+    port,
+    dataDir,
+    close,
+    setPublicUrl,
+    queuePendingImport: (rawText: string) => pendingImports.queue(rawText),
+  };
 }
 
 export async function main(): Promise<void> {

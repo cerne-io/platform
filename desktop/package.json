@@ -22,6 +22,15 @@
   "build": {
     "appId": "io.cerne.platform",
     "productName": "Cerne",
+    "fileAssociations": [
+      {
+        "ext": "cerne",
+        "name": "Cerne Project Design",
+        "description": "Cerne Narrative Inquiry Project Design",
+        "role": "Editor",
+        "mimeType": "application/json"
+      }
+    ],
     "directories": {
       "output": "dist",
       "buildResources": "assets"

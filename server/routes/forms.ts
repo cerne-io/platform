@@ -1,6 +1,7 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
   CerneFileSchema,
@@ -13,7 +14,56 @@ import {
 } from "../../src/utils/cerneFormat/mapper.ts";
 
 const MAX_HTTP_BODY_BYTES = 256 * 1024;
+const PENDING_IMPORT_TTL_MS = 10 * 60 * 1000;
+const MAX_PENDING_IMPORTS = 10;
 const uuidSchema = z.string().uuid();
+
+export interface PendingImportStore {
+  queue: (rawText: string) => string;
+  consume: (token: string) => string | null;
+}
+
+export function createPendingImportStore(): PendingImportStore {
+  const entries = new Map<string, { rawText: string; expiresAt: number }>();
+
+  const prune = (now: number): void => {
+    for (const [key, entry] of entries) {
+      if (entry.expiresAt <= now) entries.delete(key);
+    }
+  };
+
+  return {
+    queue(rawText: string): string {
+      const byteLength = new TextEncoder().encode(rawText).byteLength;
+      if (byteLength === 0 || byteLength > MAX_CERNE_FILE_BYTES) {
+        throw new Error(
+          byteLength === 0
+            ? "The selected file is empty."
+            : "File exceeds the 250 KB limit."
+        );
+      }
+      const now = Date.now();
+      prune(now);
+      while (entries.size >= MAX_PENDING_IMPORTS) {
+        const oldestKey = entries.keys().next().value;
+        if (!oldestKey) break;
+        entries.delete(oldestKey);
+      }
+      const token = randomUUID();
+      entries.set(token, { rawText, expiresAt: now + PENDING_IMPORT_TTL_MS });
+      return token;
+    },
+    consume(token: string): string | null {
+      if (!uuidSchema.safeParse(token).success) return null;
+      const now = Date.now();
+      prune(now);
+      const entry = entries.get(token);
+      if (!entry) return null;
+      entries.delete(token);
+      return entry.rawText;
+    },
+  };
+}
 
 const jsonImportBodySchema = z.object({
   cerne: z.unknown(),
@@ -40,8 +90,19 @@ async function upsertActivity(
   );
 }
 
-export function createFormsRoutes(db: PGlite): Hono {
+export function createFormsRoutes(
+  db: PGlite,
+  pendingImports: PendingImportStore = createPendingImportStore()
+): Hono {
   const router = new Hono();
+
+  router.get("/pending-import/:token", (c) => {
+    const rawText = pendingImports.consume(c.req.param("token"));
+    if (rawText === null) {
+      return c.json({ error: "Pending import not found or expired." }, 404);
+    }
+    return c.json({ rawText });
+  });
 
   router.post(
     "/import",

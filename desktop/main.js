@@ -20,14 +20,70 @@ let tunnelStatus = 'idle';
 let tunnelStartTimer = null;
 let tunnelAttemptId = 0;
 const PORT = Number(process.env.PORT || 3000);
+const MAX_CERNE_FILE_BYTES = 250 * 1024;
 const TRYCLOUDFLARE_RE = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/;
+let pendingFilePath = null;
+
+function extractCernePathFromArgv(argv) {
+  for (const arg of argv) {
+    if (typeof arg !== 'string' || !arg.toLowerCase().endsWith('.cerne')) continue;
+    try {
+      if (fs.statSync(arg).isFile()) return arg;
+    } catch {
+      // Ignore non-existent paths or flags
+    }
+  }
+  return null;
+}
+
+function openCerneFile(filePath) {
+  if (!server || typeof server.queuePendingImport !== 'function') {
+    shell.openExternal(`http://localhost:${PORT}/projects`);
+    return;
+  }
+  try {
+    const stat = fs.statSync(filePath);
+    if (stat.size === 0 || stat.size > MAX_CERNE_FILE_BYTES) {
+      dialog.showErrorBox(
+        'Cannot Open Project Design',
+        stat.size === 0 ? 'The selected file is empty.' : 'File exceeds the 250 KB limit.'
+      );
+      return;
+    }
+    const rawText = fs.readFileSync(filePath, 'utf8');
+    const token = server.queuePendingImport(rawText);
+    shell.openExternal(`http://localhost:${PORT}/projects?importToken=${encodeURIComponent(token)}`);
+  } catch (err) {
+    dialog.showErrorBox('Cannot Open Project Design', err?.message || String(err));
+  }
+}
+
+// Register macOS open-file before ready so double-clicking a .cerne file to launch works
+app.on('open-file', (event, filePath) => {
+  event.preventDefault();
+  if (!filePath || !filePath.toLowerCase().endsWith('.cerne')) return;
+  if (server) {
+    openCerneFile(filePath);
+  } else {
+    pendingFilePath = filePath;
+  }
+});
 
 // Prevent multiple instances: if the user double-clicks the app again, just open the browser
 const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv) => {
+    const filePath = extractCernePathFromArgv(argv);
+    if (filePath) {
+      if (server) {
+        openCerneFile(filePath);
+      } else {
+        pendingFilePath = filePath;
+      }
+      return;
+    }
     shell.openExternal(`http://localhost:${PORT}`);
   });
 
@@ -41,8 +97,14 @@ if (!gotTheLock) {
       await startCerneServer();
       createTray(server.dataDir);
 
-      // Auto-open the default browser on launch
-      shell.openExternal(`http://localhost:${PORT}`);
+      // Auto-open the default browser (or import the double-clicked .cerne file)
+      const initialFile = pendingFilePath || extractCernePathFromArgv(process.argv);
+      pendingFilePath = null;
+      if (initialFile) {
+        openCerneFile(initialFile);
+      } else {
+        shell.openExternal(`http://localhost:${PORT}`);
+      }
     } catch (err) {
       console.error('Failed to start Cerne server:', err);
       dialog.showErrorBox('Failed to start Cerne', err?.message || String(err));

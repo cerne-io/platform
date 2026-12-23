@@ -1,7 +1,7 @@
 import { debugLog } from "@/utils/debugLogger";
 import { Button } from "@/components/ui/button";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useProject } from "@/contexts/ProjectContext";
@@ -15,6 +15,7 @@ import { exportProjectAsCerne, importCerneAsNewProject } from "@/services/cerneF
 import type { CerneFile } from "@/utils/cerneFormat/schema";
 
 import { supabase } from "@/integrations/supabase/client";
+import { apiFetch } from "@/lib/localClient";
 import { toast } from "@/components/ui/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { projectsQueryKey } from "@/hooks/queries/useProjectsQuery";
@@ -42,6 +43,8 @@ const ProjectsContainer = () => {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isCopyDialogOpen, setIsCopyDialogOpen] = useState(false);
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
+  const [pendingImportFile, setPendingImportFile] = useState<{ name: string; content: string } | null>(null);
+  const consumedImportTokenRef = useRef<string | null>(null);
   const [currentProject, setCurrentProject] = useState<Project | null>(null);
   const [templateToCopy, setTemplateToCopy] = useState<Project | null>(null);
   const [isTemplateDialog, setIsTemplateDialog] = useState(false);
@@ -65,6 +68,40 @@ const ProjectsContainer = () => {
       }
     }
   }, [searchParams, projects, loading]);
+
+  // Consume one-time ?importToken= handoff from the desktop app opening a .cerne file
+  useEffect(() => {
+    const importToken = searchParams.get("importToken");
+    if (!importToken || consumedImportTokenRef.current === importToken) return;
+    consumedImportTokenRef.current = importToken;
+
+    void apiFetch(`/api/forms/pending-import/${encodeURIComponent(importToken)}`)
+      .then(async (res) => {
+        const body = (await res.json().catch(() => ({}))) as { rawText?: string; error?: string };
+        if (!res.ok || typeof body.rawText !== "string") {
+          throw new Error(body.error || "Could not load the opened project design.");
+        }
+        setPendingImportFile({ name: "Opened design (.cerne)", content: body.rawText });
+        setIsImportDialogOpen(true);
+      })
+      .catch((err) => {
+        toast({
+          title: "Import unavailable",
+          description: err instanceof Error ? err.message : "Could not load the opened file.",
+          variant: "destructive",
+        });
+      })
+      .finally(() => {
+        setSearchParams(
+          (prev) => {
+            const nextParams = new URLSearchParams(prev);
+            nextParams.delete("importToken");
+            return nextParams;
+          },
+          { replace: true }
+        );
+      });
+  }, [searchParams, setSearchParams]);
 
   const handleCreateProject = async (name: string, description: string) => {
     try {
@@ -281,8 +318,12 @@ const ProjectsContainer = () => {
       {/* Import .cerne Form Dialog */}
       <ImportCerneDialog
         open={isImportDialogOpen}
-        onOpenChange={setIsImportDialogOpen}
+        onOpenChange={(open) => {
+          setIsImportDialogOpen(open);
+          if (!open) setPendingImportFile(null);
+        }}
         mode="new-project"
+        initialRawFile={pendingImportFile}
         onImport={handleImportCerne}
       />
     </>

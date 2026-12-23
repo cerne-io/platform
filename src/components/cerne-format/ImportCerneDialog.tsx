@@ -21,7 +21,7 @@ import {
   Upload,
 } from "lucide-react";
 import { parseCerneFile } from "@/services/cerneFormatService";
-import type { CerneFile } from "@/utils/cerneFormat/schema";
+import { parseCerneJsonString, type CerneFile } from "@/utils/cerneFormat/schema";
 
 interface ImportCerneDialogProps {
   open: boolean;
@@ -29,6 +29,7 @@ interface ImportCerneDialogProps {
   mode: "new-project" | "replace-current";
   hasExistingContent?: boolean;
   hasStories?: boolean;
+  initialRawFile?: { name: string; content: string } | null;
   onImport: (payload: {
     cerne: CerneFile;
     projectName: string;
@@ -42,6 +43,7 @@ export const ImportCerneDialog: React.FC<ImportCerneDialogProps> = ({
   mode,
   hasExistingContent = false,
   hasStories = false,
+  initialRawFile = null,
   onImport,
 }) => {
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -66,8 +68,27 @@ export const ImportCerneDialog: React.FC<ImportCerneDialogProps> = ({
       setProjectDescription("");
       setIsSubmitting(false);
       setSubmitError(null);
+      return;
     }
-  }, [open]);
+
+    if (initialRawFile) {
+      setFileName(initialRawFile.name);
+      const result = parseCerneJsonString(initialRawFile.content);
+      if (!result.ok) {
+        setCerne(null);
+        setParseError(result.error);
+        setParseIssues(result.issues || []);
+        setProjectName("");
+        setProjectDescription("");
+        return;
+      }
+      setCerne(result.data);
+      setParseError(null);
+      setParseIssues([]);
+      setProjectName(result.data.metadata.title);
+      setProjectDescription(result.data.metadata.description || "");
+    }
+  }, [open, initialRawFile]);
 
   const handleFile = async (file: File) => {
     setFileName(file.name);
