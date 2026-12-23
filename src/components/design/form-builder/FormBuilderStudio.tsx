@@ -27,7 +27,6 @@ import {
 } from '@/services/cerneFormatService';
 import { ImportCerneDialog } from '@/components/cerne-format/ImportCerneDialog';
 import { reconstructBuilderQuestionsFromFormData } from '@/utils/cerneFormat/mapper';
-import type { CerneFile } from '@/utils/cerneFormat/schema';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/components/ui/use-toast';
 import { useInvalidateDesign } from '@/hooks/mutations/useInvalidateDesign';
@@ -393,7 +392,7 @@ export const FormBuilderStudio: React.FC<FormBuilderStudioProps> = ({ projectId:
     } finally {
       setIsPublishing(false);
     }
-  }, [projectId, queryClient, languages.defaultLanguage, toast, invalidateDesign]);
+  }, [projectId, queryClient, languages, toast, invalidateDesign]);
 
   const handleSaveFormClick = useCallback(() => {
     if (hasStories) {
