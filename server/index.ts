@@ -239,13 +239,29 @@ export async function startServer(
     pendingImports,
   });
 
-  const port = Number(options.port ?? process.env.PORT ?? 3000);
-  const server = serve({
-    fetch: app.fetch,
-    port,
+  const requestedPort = Number(options.port ?? process.env.PORT ?? 3000);
+  let server!: ReturnType<typeof serve>;
+  const boundPort = await new Promise<number>((resolve, reject) => {
+    const onError = (err: Error) => {
+      reject(err);
+    };
+    server = serve(
+      {
+        fetch: app.fetch,
+        port: requestedPort,
+      },
+      (info) => {
+        server.off("error", onError);
+        resolve(info.port);
+      }
+    );
+    server.once("error", onError);
+  }).catch(async (err) => {
+    await db.close().catch(() => {});
+    throw err;
   });
 
-  console.warn(`[cerne-server] Listening on http://0.0.0.0:${port}`);
+  console.warn(`[cerne-server] Listening on http://0.0.0.0:${boundPort}`);
 
   let closePromise: Promise<void> | null = null;
   const close = (): Promise<void> => {
@@ -271,7 +287,7 @@ export async function startServer(
   };
 
   return {
-    port,
+    port: boundPort,
     dataDir,
     close,
     setPublicUrl,
@@ -295,7 +311,15 @@ const isDirectExecution =
 
 if (isDirectExecution) {
   main().catch((err) => {
-    console.error("[cerne-server] Fatal startup error:", err);
+    const code = (err as NodeJS.ErrnoException | undefined)?.code;
+    if (code === "EADDRINUSE") {
+      const port = process.env.PORT || "3000";
+      console.error(
+        `[cerne-server] Port ${port} is already in use. Stop the other process or set PORT=<number>.`
+      );
+    } else {
+      console.error("[cerne-server] Fatal startup error:", err);
+    }
     process.exit(1);
   });
 }

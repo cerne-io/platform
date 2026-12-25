@@ -37,6 +37,7 @@
     },
     "files": [
       "main.js",
+      "startupHelpers.js",
       "assets/**/*",
       "!**/node_modules/@cerne-io/platform/desktop{,/**}",
       "!**/node_modules/@cerne-io/platform/.git{,/**}"

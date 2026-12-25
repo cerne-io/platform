@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -48,6 +49,55 @@ describe("startServer", () => {
       await running.close();
       rmSync(tmpDataDir, { recursive: true, force: true });
       rmSync(tmpDistDir, { recursive: true, force: true });
+    }
+  }, 15_000);
+
+  it("supports port 0 and returns the OS-assigned bound port", async () => {
+    const tmpDataDir = mkdtempSync(path.join(os.tmpdir(), "cerne-port0-data-"));
+    const running = await startServer({
+      port: 0,
+      dataDir: tmpDataDir,
+      seedSampleProject: false,
+    });
+
+    try {
+      expect(running.port).toBeGreaterThan(0);
+      const health = await fetch(`http://127.0.0.1:${running.port}/api/health`);
+      expect(health.status).toBe(200);
+    } finally {
+      await running.close();
+      rmSync(tmpDataDir, { recursive: true, force: true });
+    }
+  }, 15_000);
+
+  it("rejects cleanly with EADDRINUSE and closes PGlite when port is already occupied", async () => {
+    const tmpDataDir = mkdtempSync(path.join(os.tmpdir(), "cerne-busy-data-"));
+    const blocker = net.createServer();
+    await new Promise<void>((resolve) => blocker.listen(0, () => resolve()));
+    const busyPort = (blocker.address() as net.AddressInfo).port;
+
+    let recoveryServer: Awaited<ReturnType<typeof startServer>> | null = null;
+    try {
+      await expect(
+        startServer({
+          port: busyPort,
+          dataDir: tmpDataDir,
+          seedSampleProject: false,
+        })
+      ).rejects.toMatchObject({ code: "EADDRINUSE" });
+
+      // Verify PGlite was cleanly closed on failure by reopening the same dataDir on a free port
+      recoveryServer = await startServer({
+        port: 0,
+        dataDir: tmpDataDir,
+        seedSampleProject: false,
+      });
+      const health = await fetch(`http://127.0.0.1:${recoveryServer.port}/api/health`);
+      expect(health.status).toBe(200);
+    } finally {
+      if (recoveryServer) await recoveryServer.close();
+      await new Promise<void>((resolve) => blocker.close(() => resolve()));
+      rmSync(tmpDataDir, { recursive: true, force: true });
     }
   }, 15_000);
 });

@@ -73,6 +73,12 @@ console.log("");
 const serverEntry = path.join(pkgRoot, "dist-server", "index.js");
 const { main } = await import(pathToFileURL(serverEntry).href);
 await main().catch((err) => {
-  console.error("[cerne-server] Fatal startup error:", err);
+  if (err?.code === "EADDRINUSE") {
+    console.error(
+      `[cerne-server] Port ${process.env.PORT} is already in use. Stop the other process or pass --port <number>.`
+    );
+  } else {
+    console.error("[cerne-server] Fatal startup error:", err);
+  }
   process.exit(1);
 });

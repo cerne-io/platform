@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { findAvailablePort, formatStartupError } from './startupHelpers.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -19,7 +20,8 @@ let tunnelProcess = null;
 let tunnelStatus = 'idle';
 let tunnelStartTimer = null;
 let tunnelAttemptId = 0;
-const PORT = Number(process.env.PORT || 3000);
+const PREFERRED_PORT = Number(process.env.PORT || 3000);
+let activePort = PREFERRED_PORT;
 const MAX_CERNE_FILE_BYTES = 250 * 1024;
 const TRYCLOUDFLARE_RE = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/;
 let pendingFilePath = null;
@@ -38,7 +40,7 @@ function extractCernePathFromArgv(argv) {
 
 function openCerneFile(filePath) {
   if (!server || typeof server.queuePendingImport !== 'function') {
-    shell.openExternal(`http://localhost:${PORT}/projects`);
+    shell.openExternal(`http://localhost:${activePort}/projects`);
     return;
   }
   try {
@@ -52,7 +54,7 @@ function openCerneFile(filePath) {
     }
     const rawText = fs.readFileSync(filePath, 'utf8');
     const token = server.queuePendingImport(rawText);
-    shell.openExternal(`http://localhost:${PORT}/projects?importToken=${encodeURIComponent(token)}`);
+    shell.openExternal(`http://localhost:${activePort}/projects?importToken=${encodeURIComponent(token)}`);
   } catch (err) {
     dialog.showErrorBox('Cannot Open Project Design', err?.message || String(err));
   }
@@ -84,7 +86,8 @@ if (!gotTheLock) {
       }
       return;
     }
-    shell.openExternal(`http://localhost:${PORT}`);
+    if (!server) return;
+    shell.openExternal(`http://localhost:${activePort}`);
   });
 
   app.whenReady().then(async () => {
@@ -103,11 +106,11 @@ if (!gotTheLock) {
       if (initialFile) {
         openCerneFile(initialFile);
       } else {
-        shell.openExternal(`http://localhost:${PORT}`);
+        shell.openExternal(`http://localhost:${activePort}`);
       }
     } catch (err) {
       console.error('Failed to start Cerne server:', err);
-      dialog.showErrorBox('Failed to start Cerne', err?.message || String(err));
+      await showStartupErrorDialog(err);
       app.quit();
     }
   });
@@ -196,7 +199,7 @@ async function startTunnel() {
 
   const proc = spawn(
     binPath,
-    ['tunnel', '--url', `http://127.0.0.1:${PORT}`],
+    ['tunnel', '--url', `http://127.0.0.1:${activePort}`],
     { stdio: ['ignore', 'pipe', 'pipe'] }
   );
   tunnelProcess = proc;
@@ -284,6 +287,40 @@ function resolveDistDir() {
   return path.join(path.dirname(pkgJsonPath), 'dist');
 }
 
+async function showStartupErrorDialog(err) {
+  const formatted = formatStartupError(err, {
+    appVersion: app.getVersion(),
+    platform: process.platform,
+    arch: process.arch,
+  });
+
+  const { response } = await dialog.showMessageBox({
+    type: 'error',
+    title: formatted.title,
+    message: formatted.message,
+    detail: formatted.detail,
+    buttons: ['Quit', 'Copy Technical Details'],
+    defaultId: 0,
+    cancelId: 0,
+  });
+
+  if (response === 1) {
+    clipboard.writeText(formatted.technicalDetails);
+    if (process.platform === 'linux') {
+      // Keep process alive on Linux/X11/Wayland until user pastes or closes the dialog
+      await dialog.showMessageBox({
+        type: 'info',
+        title: 'Technical Details Copied',
+        message: 'Technical details copied to clipboard. Paste them before clicking Quit.',
+        detail: formatted.technicalDetails,
+        buttons: ['Quit'],
+        defaultId: 0,
+        cancelId: 0,
+      });
+    }
+  }
+}
+
 async function startCerneServer() {
   const userDataDir = app.getPath('userData');
   // Store PGlite data under the OS userData dir (e.g. ~/Library/Application Support/Cerne/pgdata on macOS)
@@ -294,10 +331,22 @@ async function startCerneServer() {
 
   process.env.NODE_ENV ||= 'production';
   process.env.ADMIN_PASSWORD = adminPassword;
-  process.env.PORT = String(PORT);
 
   const { startServer } = await import('@cerne-io/platform/server');
-  server = await startServer({ port: PORT, dataDir, distDir });
+  const candidatePort = await findAvailablePort(PREFERRED_PORT);
+
+  try {
+    server = await startServer({ port: candidatePort, dataDir, distDir });
+  } catch (err) {
+    if (err?.code === 'EADDRINUSE' && candidatePort !== 0) {
+      server = await startServer({ port: 0, dataDir, distDir });
+    } else {
+      throw err;
+    }
+  }
+
+  activePort = server.port;
+  process.env.PORT = String(activePort);
 }
 
 // Keep a focused window open on Linux/Wayland so clipboard writes succeed and stay alive until closed
@@ -369,11 +418,11 @@ function rebuildTrayMenu() {
   }
 
   const contextMenu = Menu.buildFromTemplate([
-    { label: `Running on port ${PORT}`, enabled: false },
+    { label: `Running on port ${activePort}`, enabled: false },
     { type: 'separator' },
     {
       label: 'Open Cerne OSS in Browser',
-      click: () => shell.openExternal(`http://localhost:${PORT}`),
+      click: () => shell.openExternal(`http://localhost:${activePort}`),
     },
     { type: 'separator' },
     ...tunnelItems,
