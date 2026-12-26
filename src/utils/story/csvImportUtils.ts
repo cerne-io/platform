@@ -122,26 +122,38 @@ export const parseCSVRows = (content: string): string[][] => {
 };
 
 // Standard columns to ignore when extracting participant responses
-const STANDARD_COLUMNS_SET = new Set([
-  'ID', 'Date', 'Story Title', 'Story Text', 'Emotional Response',
-  'Slider 1', 'Slider 1 Question Text', 'Slider 1 Left Label', 'Slider 1 Right Label',
-  'Slider 2', 'Slider 2 Question Text', 'Slider 2 Left Label', 'Slider 2 Right Label',
-  'Slider 3', 'Slider 3 Question Text', 'Slider 3 Left Label', 'Slider 3 Right Label',
-  'Triangle 1', 'Triangle 1 Top Label', 'Triangle 1 Bottom Left Label', 'Triangle 1 Bottom Right Label',
-  'Triangle 1 X', 'Triangle 1 Y', 'Triangle 1 Top %', 'Triangle 1 Bottom Left %', 'Triangle 1 Bottom Right %',
-  'Triangle 2', 'Triangle 2 Top Label', 'Triangle 2 Bottom Left Label', 'Triangle 2 Bottom Right Label',
-  'Triangle 2 X', 'Triangle 2 Y', 'Triangle 2 Top %', 'Triangle 2 Bottom Left %', 'Triangle 2 Bottom Right %',
-  'Triangle 3', 'Triangle 3 Top Label', 'Triangle 3 Bottom Left Label', 'Triangle 3 Bottom Right Label',
-  'Triangle 3 X', 'Triangle 3 Y', 'Triangle 3 Top %', 'Triangle 3 Bottom Left %', 'Triangle 3 Bottom Right %',
-  'Additional Comments'
+const BASE_STANDARD_COLUMNS = new Set([
+  'ID', 'Date', 'Story Title', 'Story Text', 'Emotional Response', 'Additional Comments'
 ]);
+const SLIDER_COL_RE = /^Slider (\d+)(?: (?:Question Text|Left Label|Right Label))?$/;
+const TRIANGLE_COL_RE = /^Triangle (\d+)(?: (?:Top Label|Bottom Left Label|Bottom Right Label|X|Y|Top %|Bottom Left %|Bottom Right %))?$/;
+const isStandardColumn = (key: string): boolean =>
+  BASE_STANDARD_COLUMNS.has(key) || SLIDER_COL_RE.test(key) || TRIANGLE_COL_RE.test(key);
 
 // Convert CSV data to story format for import
 export const convertCSVToStories = (csvData: Record<string, unknown>[]): Record<string, unknown>[] => {
   return csvData.map(row => {
+    const keys = Object.keys(row);
+    const sliderIndexSet = new Set<number>();
+    const triangleIndexSet = new Set<number>();
+    for (const key of keys) {
+      const sMatch = SLIDER_COL_RE.exec(key);
+      if (sMatch) {
+        const idx = Number(sMatch[1]);
+        if (idx >= 1) sliderIndexSet.add(idx);
+      }
+      const tMatch = TRIANGLE_COL_RE.exec(key);
+      if (tMatch) {
+        const idx = Number(tMatch[1]);
+        if (idx >= 1) triangleIndexSet.add(idx);
+      }
+    }
+    const sliderIndices = Array.from(sliderIndexSet).sort((a, b) => a - b);
+    const triangleIndices = Array.from(triangleIndexSet).sort((a, b) => a - b);
+
     // Extract slider values if present
     const sliderResponses = [];
-    for (let i = 1; i <= 3; i++) {
+    for (const i of sliderIndices) {
       const sliderVal = row[`Slider ${i}`] as string;
       // Include the actual slider question text from column header if present
       const questionText = (row[`Slider ${i} Question Text`] as string) || `Slider Question ${i}`;
@@ -165,7 +177,7 @@ export const convertCSVToStories = (csvData: Record<string, unknown>[]): Record<
 
     // Extract triangle values if present
     const triangleResponses = [];
-    for (let i = 1; i <= 3; i++) {
+    for (const i of triangleIndices) {
       const xVal = row[`Triangle ${i} X`] as string;
       const yVal = row[`Triangle ${i} Y`] as string;
 
@@ -196,8 +208,8 @@ export const convertCSVToStories = (csvData: Record<string, unknown>[]): Record<
 
     // Extract participant responses
     const participantResponses: { question_id: string; question_text: string; response: unknown }[] = [];
-    Object.keys(row).forEach(key => {
-      if (!STANDARD_COLUMNS_SET.has(key) && row[key] !== '') {
+    keys.forEach(key => {
+      if (!isStandardColumn(key) && row[key] !== '') {
         participantResponses.push({
           question_id: key.replace(/\s+/g, '_').toLowerCase(),
           question_text: key,

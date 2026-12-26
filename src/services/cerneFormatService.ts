@@ -1,18 +1,14 @@
 import { ZodError } from "zod";
 import { supabase } from "@/integrations/supabase/client";
+import { apiFetch } from "@/lib/localClient";
 import type { CerneBuilderQuestion } from "@/components/design/form-builder/types";
 import { validateAppearanceData, type FormAppearance } from "@/components/design/form-appearance/types";
 import { DEFAULT_LANGUAGES, type ProjectLanguages } from "@/constants/languages";
 import { fetchFormAppearance } from "@/hooks/queries/useFormAppearanceQuery";
 import { formLanguageService } from "@/services/formLanguageService";
-import { saveQuestionType } from "@/services/formConfig/questionTypeService";
 import { extractFormBuilderQuestions } from "@/services/publicForm/utils";
 import { clearProjectCachedResponses } from "@/services/supabaseSync/operations/cache/responseCache";
-import { saveActivityResponse } from "@/services/supabaseSync/operations/save/saveActivityResponse";
-import { saveParticipantQuestionsWithSync } from "@/services/sync/participantQuestionsSyncService";
-import { saveSliderQuestionsWithSync } from "@/services/sync/sliderQuestionsSyncService";
-import { saveStoryQuestionWithSync } from "@/services/sync/storyQuestionSyncService";
-import { saveTriangleQuestionsWithSync } from "@/services/sync/triangleQuestionsSyncService";
+import { STORAGE_KEYS } from "@/services/constants/storageKeys";
 import { persistForkChoice } from "@/services/utils/storageUtils";
 import type { Project } from "@/types/project";
 import {
@@ -23,7 +19,6 @@ import {
   type ParseCerneResult,
 } from "@/utils/cerneFormat/schema";
 import {
-  deriveLegacyActivityPayloads,
   reconstructBuilderQuestionsFromFormData,
   serializeFormToCerneFile,
   slugifyCerneName,
@@ -54,6 +49,23 @@ export async function parseCerneFile(file: File): Promise<ParseCerneResult> {
   return parseCerneJsonString(text);
 }
 
+function clearProjectQuestionLocalStorage(projectId: string): void {
+  if (typeof localStorage === "undefined") return;
+  const keys = [
+    STORAGE_KEYS.SLIDER_THEMES(projectId),
+    STORAGE_KEYS.SLIDER_THEMES_SAVED(projectId),
+    STORAGE_KEYS.TRIANGLE_QUESTIONS(projectId),
+    STORAGE_KEYS.TRIANGLE_QUESTIONS_SAVED(projectId),
+    STORAGE_KEYS.PARTICIPANT_QUESTIONS_BY_PROJECT(projectId),
+    STORAGE_KEYS.PARTICIPANT_QUESTIONS_SAVED(projectId),
+    STORAGE_KEYS.STORY_QUESTION_BY_PROJECT(projectId),
+    STORAGE_KEYS.STORY_QUESTION_CONTENT(projectId),
+  ];
+  for (const key of keys) {
+    localStorage.removeItem(key);
+  }
+}
+
 export async function publishFormStructureToProject(
   projectId: string,
   options: {
@@ -65,91 +77,26 @@ export async function publishFormStructureToProject(
   }
 ): Promise<void> {
   const { questions, languages, saveLanguages = false, appearance, importMetadata } = options;
-  const derived = deriveLegacyActivityPayloads(questions, languages);
-
-  if (saveLanguages) {
-    const savedLangs = await formLanguageService.saveLanguageConfig(projectId, languages);
-    if (!savedLangs) throw new Error("Failed to save form language settings");
-  }
-
-  if (derived.storyQuestion !== null) {
-    const savedStoryQuestion = await saveStoryQuestionWithSync(projectId, derived.storyQuestion);
-    const savedStoryActivity = await saveActivityResponse(
+  const response = await apiFetch("/api/forms/publish", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
       projectId,
-      "design",
-      "story-question",
-      "story-questions",
-      { story_question: derived.storyQuestion }
-    );
-    if (!savedStoryQuestion || !savedStoryActivity) {
-      throw new Error("Failed to save story question");
-    }
+      questions,
+      languages,
+      saveLanguages,
+      appearance,
+      importMetadata,
+    }),
+  });
+
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error || "Failed to publish form");
   }
 
-  const savedSliders = await saveSliderQuestionsWithSync(projectId, derived.sliderQuestions);
-  if (!savedSliders) {
-    throw new Error("Failed to save slider questions");
-  }
-
-  await saveTriangleQuestionsWithSync(derived.triangleQuestions, projectId);
-
-  const savedParticipants = await saveParticipantQuestionsWithSync(
-    projectId,
-    derived.participantQuestions,
-    derived.hasAnyOptOut
-  );
-  if (!savedParticipants) {
-    throw new Error("Failed to save participant questions");
-  }
-
-  const savedQuestionType = await saveQuestionType(projectId, derived.questionType);
-  if (!savedQuestionType) {
-    throw new Error("Failed to save question type");
-  }
-
-  const savedCanonicalForm = await saveActivityResponse(
-    projectId,
-    "design",
-    "form-builder",
-    "form-builder-questions",
-    questions
-  );
-  const savedPublicForm = await saveActivityResponse(
-    projectId,
-    "collection",
-    "public-form",
-    "form-builder-questions",
-    questions
-  );
-  if (!savedCanonicalForm || !savedPublicForm) {
-    throw new Error("Failed to save form layout");
-  }
-
-  if (appearance) {
-    const savedAppearance = await saveActivityResponse(
-      projectId,
-      "build",
-      "form-appearance",
-      "form-appearance-editor",
-      { ...appearance, logoUrl: "" }
-    );
-    if (!savedAppearance) {
-      throw new Error("Failed to save form appearance");
-    }
-  }
-
-  if (importMetadata) {
-    const savedMeta = await saveActivityResponse(
-      projectId,
-      "design",
-      "form-import",
-      "cerne-import-metadata",
-      importMetadata
-    );
-    if (!savedMeta) {
-      throw new Error("Failed to save import metadata");
-    }
-  }
+  clearProjectCachedResponses(projectId);
+  clearProjectQuestionLocalStorage(projectId);
 }
 
 async function fetchProjectActivityRow(
@@ -344,6 +291,7 @@ export async function importCerneIntoExistingProject(params: {
   });
 
   clearProjectCachedResponses(params.projectId);
+  clearProjectQuestionLocalStorage(params.projectId);
 
   if (typeof window !== "undefined") {
     window.dispatchEvent(

@@ -38,6 +38,18 @@ export const convertStoriesToCSV = (stories: Record<string, unknown>[]) => {
     text
   }));
 
+  // Compute dynamic slider/triangle column counts (min 3 for backward compatibility)
+  let sliderCount = 3;
+  let triangleCount = 3;
+  for (const story of stories) {
+    if (Array.isArray(story.sliderResponses)) {
+      sliderCount = Math.max(sliderCount, story.sliderResponses.length);
+    }
+    if (Array.isArray(story.triangleResponses)) {
+      triangleCount = Math.max(triangleCount, story.triangleResponses.length);
+    }
+  }
+
   // Define CSV header with participant question columns and slider labels
   const csvHeader = [
     'ID',
@@ -45,46 +57,30 @@ export const convertStoriesToCSV = (stories: Record<string, unknown>[]) => {
     'Story Title',
     'Story Text',
     'Emotional Response',
-    'Slider 1',
-    'Slider 1 Question Text',
-    'Slider 1 Left Label',
-    'Slider 1 Right Label',
-    'Slider 2',
-    'Slider 2 Question Text',
-    'Slider 2 Left Label',
-    'Slider 2 Right Label',
-    'Slider 3',
-    'Slider 3 Question Text',
-    'Slider 3 Left Label',
-    'Slider 3 Right Label',
-    'Triangle 1',
-    'Triangle 1 Top Label',
-    'Triangle 1 Bottom Left Label',
-    'Triangle 1 Bottom Right Label',
-    'Triangle 1 X',
-    'Triangle 1 Y',
-    'Triangle 1 Top %',
-    'Triangle 1 Bottom Left %',
-    'Triangle 1 Bottom Right %',
-    'Triangle 2',
-    'Triangle 2 Top Label',
-    'Triangle 2 Bottom Left Label',
-    'Triangle 2 Bottom Right Label',
-    'Triangle 2 X',
-    'Triangle 2 Y',
-    'Triangle 2 Top %',
-    'Triangle 2 Bottom Left %',
-    'Triangle 2 Bottom Right %',
-    'Triangle 3',
-    'Triangle 3 Top Label',
-    'Triangle 3 Bottom Left Label',
-    'Triangle 3 Bottom Right Label',
-    'Triangle 3 X',
-    'Triangle 3 Y',
-    'Triangle 3 Top %',
-    'Triangle 3 Bottom Left %',
-    'Triangle 3 Bottom Right %'
   ];
+
+  for (let i = 1; i <= sliderCount; i++) {
+    csvHeader.push(
+      `Slider ${i}`,
+      `Slider ${i} Question Text`,
+      `Slider ${i} Left Label`,
+      `Slider ${i} Right Label`
+    );
+  }
+
+  for (let i = 1; i <= triangleCount; i++) {
+    csvHeader.push(
+      `Triangle ${i}`,
+      `Triangle ${i} Top Label`,
+      `Triangle ${i} Bottom Left Label`,
+      `Triangle ${i} Bottom Right Label`,
+      `Triangle ${i} X`,
+      `Triangle ${i} Y`,
+      `Triangle ${i} Top %`,
+      `Triangle ${i} Bottom Left %`,
+      `Triangle ${i} Bottom Right %`
+    );
+  }
 
   // Add participant question columns to header
   participantQuestions.forEach(question => {
@@ -116,22 +112,19 @@ export const convertStoriesToCSV = (stories: Record<string, unknown>[]) => {
   // Format data rows
   const csvRows = stories.map(story => {
     // Extract slider values and labels
-    const sliderValues = [null, null, null]; // Default empty values for 3 sliders
-    const sliderLeftLabels = ["", "", ""];
-    const sliderRightLabels = ["", "", ""];
-    const sliderTexts = ["", "", ""];
+    const sliderValues: Array<number | null> = Array(sliderCount).fill(null);
+    const sliderLeftLabels: string[] = Array(sliderCount).fill("");
+    const sliderRightLabels: string[] = Array(sliderCount).fill("");
+    const sliderTexts: string[] = Array(sliderCount).fill("");
 
-    // If the story has slider responses, extract the first 3
     if (story.sliderResponses && Array.isArray(story.sliderResponses) && story.sliderResponses.length > 0) {
-      // Sort slider responses by question_id to ensure consistent ordering
       const sortedResponses = [...story.sliderResponses].sort((a: unknown, b: unknown) => {
         const aVal = (a as Record<string, unknown>).question_id as number;
         const bVal = (b as Record<string, unknown>).question_id as number;
         return aVal - bVal;
       });
 
-      // Get values and labels for up to 3 sliders
-      for (let i = 0; i < Math.min(sortedResponses.length, 3); i++) {
+      for (let i = 0; i < Math.min(sortedResponses.length, sliderCount); i++) {
         sliderValues[i] = sortedResponses[i].value;
         sliderLeftLabels[i] = sortedResponses[i].left_label || "";
         sliderRightLabels[i] = sortedResponses[i].right_label || "";
@@ -140,7 +133,7 @@ export const convertStoriesToCSV = (stories: Record<string, unknown>[]) => {
     }
 
     // Extract triangle values and labels
-    const triangleData = Array(3).fill(null).map(() => ({
+    const triangleData = Array(triangleCount).fill(null).map(() => ({
       question: "",
       topLabel: "",
       bottomLeftLabel: "",
@@ -159,7 +152,7 @@ export const convertStoriesToCSV = (stories: Record<string, unknown>[]) => {
         return aVal - bVal;
       });
 
-      for (let i = 0; i < Math.min(sortedTriangles.length, 3); i++) {
+      for (let i = 0; i < Math.min(sortedTriangles.length, triangleCount); i++) {
         const t = sortedTriangles[i];
         triangleData[i].question = t.question_text || `Triangle Question ${i + 1}`;
         triangleData[i].topLabel = t.top_label || "";
@@ -187,58 +180,36 @@ export const convertStoriesToCSV = (stories: Record<string, unknown>[]) => {
     }
 
     // Start with the basic story data
-    const rowData = [
+    const rowData: Array<string | number> = [
       formatCsvCell(story.id),
       formatCsvCell(formatDateYYYYMMDD(story.date as string)),
       formatCsvCell((story.title as string) || '', true),
       formatCsvCell((story.text as string) || '', true),
       formatCsvCell((story.feeling as string) || '', Boolean(story.feeling)),
-      sliderValues[0] !== null ? sliderValues[0] : '', // Slider 1
-      formatCsvCell(sliderTexts[0], true), // Slider 1 Question Text
-      formatCsvCell(sliderLeftLabels[0], true), // Slider 1 Left Label
-      formatCsvCell(sliderRightLabels[0], true), // Slider 1 Right Label
-      sliderValues[1] !== null ? sliderValues[1] : '', // Slider 2
-      formatCsvCell(sliderTexts[1], true), // Slider 2 Question Text
-      formatCsvCell(sliderLeftLabels[1], true), // Slider 2 Left Label
-      formatCsvCell(sliderRightLabels[1], true), // Slider 2 Right Label
-      sliderValues[2] !== null ? sliderValues[2] : '', // Slider 3
-      formatCsvCell(sliderTexts[2], true), // Slider 3 Question Text
-      formatCsvCell(sliderLeftLabels[2], true), // Slider 3 Left Label
-      formatCsvCell(sliderRightLabels[2], true), // Slider 3 Right Label
-
-      // Triangle 1
-      formatCsvCell(triangleData[0].question, true),
-      formatCsvCell(triangleData[0].topLabel, true),
-      formatCsvCell(triangleData[0].bottomLeftLabel, true),
-      formatCsvCell(triangleData[0].bottomRightLabel, true),
-      triangleData[0].x !== null ? triangleData[0].x : '',
-      triangleData[0].y !== null ? triangleData[0].y : '',
-      triangleData[0].topPct !== null ? triangleData[0].topPct : '',
-      triangleData[0].bottomLeftPct !== null ? triangleData[0].bottomLeftPct : '',
-      triangleData[0].bottomRightPct !== null ? triangleData[0].bottomRightPct : '',
-
-      // Triangle 2
-      formatCsvCell(triangleData[1].question, true),
-      formatCsvCell(triangleData[1].topLabel, true),
-      formatCsvCell(triangleData[1].bottomLeftLabel, true),
-      formatCsvCell(triangleData[1].bottomRightLabel, true),
-      triangleData[1].x !== null ? triangleData[1].x : '',
-      triangleData[1].y !== null ? triangleData[1].y : '',
-      triangleData[1].topPct !== null ? triangleData[1].topPct : '',
-      triangleData[1].bottomLeftPct !== null ? triangleData[1].bottomLeftPct : '',
-      triangleData[1].bottomRightPct !== null ? triangleData[1].bottomRightPct : '',
-
-      // Triangle 3
-      formatCsvCell(triangleData[2].question, true),
-      formatCsvCell(triangleData[2].topLabel, true),
-      formatCsvCell(triangleData[2].bottomLeftLabel, true),
-      formatCsvCell(triangleData[2].bottomRightLabel, true),
-      triangleData[2].x !== null ? triangleData[2].x : '',
-      triangleData[2].y !== null ? triangleData[2].y : '',
-      triangleData[2].topPct !== null ? triangleData[2].topPct : '',
-      triangleData[2].bottomLeftPct !== null ? triangleData[2].bottomLeftPct : '',
-      triangleData[2].bottomRightPct !== null ? triangleData[2].bottomRightPct : '',
     ];
+
+    for (let i = 0; i < sliderCount; i++) {
+      rowData.push(
+        sliderValues[i] !== null ? sliderValues[i]! : '',
+        formatCsvCell(sliderTexts[i], true),
+        formatCsvCell(sliderLeftLabels[i], true),
+        formatCsvCell(sliderRightLabels[i], true)
+      );
+    }
+
+    for (let i = 0; i < triangleCount; i++) {
+      rowData.push(
+        formatCsvCell(triangleData[i].question, true),
+        formatCsvCell(triangleData[i].topLabel, true),
+        formatCsvCell(triangleData[i].bottomLeftLabel, true),
+        formatCsvCell(triangleData[i].bottomRightLabel, true),
+        triangleData[i].x !== null ? triangleData[i].x! : '',
+        triangleData[i].y !== null ? triangleData[i].y! : '',
+        triangleData[i].topPct !== null ? triangleData[i].topPct! : '',
+        triangleData[i].bottomLeftPct !== null ? triangleData[i].bottomLeftPct! : '',
+        triangleData[i].bottomRightPct !== null ? triangleData[i].bottomRightPct! : ''
+      );
+    }
 
     // Add participant responses in the same order as the header
     participantQuestions.forEach(question => {

@@ -273,4 +273,107 @@ describe("OSS /api/forms/import route", () => {
       vi.useRealTimers();
     }
   });
+
+  it("atomically publishes form structures via POST /api/forms/publish", async () => {
+    const { db, app } = await setup({ adminPassword: "publish-password" });
+    const proj = await db.query<{ id: string }>(
+      `INSERT INTO public.projects (user_id, name, description, is_template)
+       VALUES (auth.uid(), 'Publish Project', 'Testing /publish', false)
+       RETURNING id`
+    );
+    const projectId = proj.rows[0].id;
+    await db.query(
+      `INSERT INTO public.form_identifiers (fi_project_id, form_id) VALUES ($1::uuid, 'publish-form-1')`,
+      [projectId]
+    );
+
+    const payload = {
+      projectId,
+      languages: { defaultLanguage: "en", enabledLanguages: ["en"] },
+      saveLanguages: true,
+      questions: [
+        { id: "sq-1", type: "story-question", label: "What happened?" },
+        {
+          id: "sl-1",
+          type: "slider",
+          label: "Clarity",
+          sliderConfig: { leftLabel: "Low", rightLabel: "High", min: 0, max: 100, step: 1 },
+        },
+      ],
+    };
+
+    const unauth = await app.request("/api/forms/publish", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    expect(unauth.status).toBe(401);
+
+    const login = await app.request("/api/auth/unlock", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: "publish-password" }),
+    });
+    const cookie = extractCookiePair(login.headers.get("set-cookie"));
+
+    const missing = await app.request("/api/forms/publish", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", cookie },
+      body: JSON.stringify({
+        ...payload,
+        projectId: "00000000-0000-0000-0000-000000009999",
+      }),
+    });
+    expect(missing.status).toBe(404);
+
+    const ok = await app.request("/api/forms/publish", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", cookie },
+      body: JSON.stringify(payload),
+    });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ status: "published" });
+
+    const pub = await db.query<{ ar_activity_id: string; ar_response: Record<string, unknown> }>(
+      `SELECT ar_activity_id, ar_response FROM public.get_public_form_config('publish-form-1')`
+    );
+    const activityIds = pub.rows.map((r) => r.ar_activity_id);
+    expect(activityIds).toContain("form-builder-questions");
+    expect(activityIds).toContain("slider-questions");
+    expect(activityIds).toContain("story-question");
+    const sqRow = pub.rows.find((r) => r.ar_activity_id === "story-question");
+    expect(sqRow?.ar_response).toEqual({
+      storyQuestion: "What happened?",
+      question: "What happened?",
+    });
+
+    // Malformed question rejected with 400
+    const badQuestion = await app.request("/api/forms/publish", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", cookie },
+      body: JSON.stringify({
+        ...payload,
+        questions: [{ id: "bad", type: "unknown-type", label: 123 }],
+      }),
+    });
+    expect(badQuestion.status).toBe(400);
+
+    // Template project rejected with 400
+    const tpl = await db.query<{ id: string }>(
+      `INSERT INTO public.projects (user_id, name, description, is_template)
+       VALUES (auth.uid(), 'Template Project', 'Protected', true)
+       RETURNING id`
+    );
+    const tplRes = await app.request("/api/forms/publish", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", cookie },
+      body: JSON.stringify({ ...payload, projectId: tpl.rows[0].id }),
+    });
+    expect(tplRes.status).toBe(400);
+    const tplRows = await db.query(
+      `SELECT 1 FROM public.activity_responses WHERE ar_project_id = $1::uuid`,
+      [tpl.rows[0].id]
+    );
+    expect(tplRows.rows).toHaveLength(0);
+  });
 });

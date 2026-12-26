@@ -129,4 +129,78 @@ describe('convertStoriesToCSV', () => {
     expect(badNums.sliderResponses).toEqual([]);
     expect(badNums.triangleResponses).toEqual([]);
   });
+
+  it('round-trips 4th+ sliders and triangles without leaking them into participant responses', () => {
+    const stories = [
+      {
+        id: '22222222-2222-2222-2222-222222222222',
+        date: '2026-06-01T00:00:00Z',
+        title: 'Four signifiers',
+        text: 'Story body',
+        feeling: 'Curious',
+        sliderResponses: [1, 2, 3, 4].map((n) => ({
+          question_id: n,
+          value: n * 20,
+          left_label: `L${n}`,
+          right_label: `R${n}`,
+          question_text: `Slider Q${n}`,
+        })),
+        triangleResponses: [1, 2, 3, 4].map((n) => ({
+          question_id: n,
+          question_text: `Tri Q${n}`,
+          top_label: `T${n}`,
+          bottom_left_label: `BL${n}`,
+          bottom_right_label: `BR${n}`,
+          x_position: 40 + n,
+          y_position: 50 + n,
+        })),
+        participantResponses: [
+          { question_id: 'role', question_text: 'Role', response: 'Ops' },
+        ],
+        additional_comments: '',
+      },
+    ];
+
+    const csv = convertStoriesToCSV(stories);
+    const rows = parseCSVRows(csv);
+    expect(rows).toHaveLength(2);
+    const header = rows[0].map((c) => c.trim());
+    expect(header).toContain('Slider 4');
+    expect(header).toContain('Triangle 4 X');
+
+    const rowObj: Record<string, unknown> = {};
+    header.forEach((col, idx) => {
+      rowObj[col] = rows[1][idx];
+    });
+    const [imported] = convertCSVToStories([rowObj]) as Array<{
+      sliderResponses: Array<{ question_id: number; value: number }>;
+      triangleResponses: Array<{ question_id: number; x_position: number }>;
+      participantResponses: Array<{ question_id: string }>;
+    }>;
+
+    expect(imported.sliderResponses).toHaveLength(4);
+    expect(imported.sliderResponses[3]).toMatchObject({ question_id: 4, value: 80 });
+    expect(imported.triangleResponses).toHaveLength(4);
+    expect(imported.triangleResponses[3]).toMatchObject({ question_id: 4, x_position: 44 });
+    expect(imported.participantResponses).toEqual([
+      { question_id: 'role', question_text: 'Role', response: 'Ops' },
+    ]);
+  });
+
+  it('handles sparse huge slider header indices without looping 1..N', () => {
+    const [imported] = convertCSVToStories([
+      {
+        ID: 'not-a-uuid',
+        Date: '2026-06-01',
+        'Story Title': 'Sparse slider',
+        'Story Text': 'Body',
+        'Emotional Response': 'Calm',
+        'Slider 999999999': '42',
+      },
+    ]) as Array<{ sliderResponses: Array<{ question_id: number; value: number }> }>;
+
+    expect(imported.sliderResponses).toEqual([
+      expect.objectContaining({ question_id: 999999999, value: 42 }),
+    ]);
+  });
 });

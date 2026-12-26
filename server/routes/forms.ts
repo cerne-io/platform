@@ -11,6 +11,8 @@ import {
 import {
   deriveLegacyActivityPayloads,
   deserializeCerneFileToForm,
+  type MapperBuilderQuestion,
+  type MapperProjectLanguages,
 } from "../../src/utils/cerneFormat/mapper.ts";
 
 const MAX_HTTP_BODY_BYTES = 256 * 1024;
@@ -72,6 +74,34 @@ const jsonImportBodySchema = z.object({
   targetProjectId: uuidSchema.optional(),
 });
 
+const publishQuestionSchema = z
+  .object({
+    id: z.string().min(1).max(128),
+    type: z.enum([
+      "story-question",
+      "emotional-response",
+      "slider",
+      "triangle",
+      "participant-questions",
+      "multiple-choice",
+      "checkboxes",
+    ]),
+    label: z.string().max(2000),
+  })
+  .passthrough();
+
+const publishFormBodySchema = z.object({
+  projectId: uuidSchema,
+  questions: z.array(publishQuestionSchema).max(200),
+  languages: z.object({
+    defaultLanguage: z.string().min(1).max(32),
+    enabledLanguages: z.array(z.string().min(1).max(32)).min(1).max(20),
+  }),
+  saveLanguages: z.boolean().optional(),
+  appearance: z.record(z.unknown()).optional(),
+  importMetadata: z.record(z.unknown()).optional(),
+});
+
 async function upsertActivity(
   tx: { query: PGlite["query"] },
   projectId: string,
@@ -90,6 +120,95 @@ async function upsertActivity(
   );
 }
 
+async function writeFormActivities(
+  tx: { query: PGlite["query"] },
+  projectId: string,
+  opts: {
+    questions: MapperBuilderQuestion[];
+    languages: MapperProjectLanguages;
+    saveLanguages: boolean;
+    appearance?: unknown;
+    importMetadata?: unknown;
+  }
+): Promise<void> {
+  const derived = deriveLegacyActivityPayloads(opts.questions, opts.languages);
+
+  if (opts.saveLanguages) {
+    await upsertActivity(tx, projectId, "build", "form-appearance", "form-languages", opts.languages);
+  }
+  await upsertActivity(tx, projectId, "design", "form-builder", "form-builder-questions", opts.questions);
+  await upsertActivity(tx, projectId, "collection", "public-form", "form-builder-questions", opts.questions);
+
+  if (derived.storyQuestion !== null) {
+    await upsertActivity(tx, projectId, "design", "story-question", "story-questions", {
+      story_question: derived.storyQuestion,
+    });
+    await upsertActivity(tx, projectId, "collection", "story-questions", "story-questions", {
+      question: derived.storyQuestion,
+    });
+    await upsertActivity(tx, projectId, "collection", "public-form", "story-question", {
+      storyQuestion: derived.storyQuestion,
+      question: derived.storyQuestion,
+    });
+  }
+
+  await upsertActivity(tx, projectId, "design", "questions", "slider-questions", {
+    sliderQuestions: derived.sliderQuestions,
+  });
+  await upsertActivity(tx, projectId, "collection", "public-form", "slider-questions", {
+    sliderQuestions: derived.sliderQuestions,
+  });
+
+  await upsertActivity(tx, projectId, "design", "questions", "triangle-questions", {
+    triangleQuestions: derived.triangleQuestions,
+  });
+  await upsertActivity(tx, projectId, "collection", "public-form", "triangle-questions", {
+    triangleQuestions: derived.triangleQuestions,
+  });
+
+  await upsertActivity(tx, projectId, "design", "questions", "participant-questions", {
+    participantQuestions: derived.participantQuestions,
+    includePreferNotToSay: derived.hasAnyOptOut,
+  });
+  await upsertActivity(
+    tx,
+    projectId,
+    "collection",
+    "questions",
+    "participant-questions",
+    derived.participantQuestions
+  );
+  await upsertActivity(tx, projectId, "collection", "public-form", "participant-questions", {
+    participantQuestions: derived.participantQuestions,
+    includePreferNotToSay: derived.hasAnyOptOut,
+  });
+
+  await upsertActivity(tx, projectId, "design", "questions", "question-type", {
+    questionType: derived.questionType,
+  });
+  await upsertActivity(tx, projectId, "collection", "public-form", "question-type", {
+    questionType: derived.questionType,
+  });
+
+  if (opts.appearance && typeof opts.appearance === "object") {
+    await upsertActivity(tx, projectId, "build", "form-appearance", "form-appearance-editor", {
+      ...(opts.appearance as Record<string, unknown>),
+      logoUrl: "",
+    });
+  }
+
+  if (opts.importMetadata !== undefined) {
+    await upsertActivity(
+      tx,
+      projectId,
+      "design",
+      "form-import",
+      "cerne-import-metadata",
+      opts.importMetadata
+    );
+  }
+}
+
 export function createFormsRoutes(
   db: PGlite,
   pendingImports: PendingImportStore = createPendingImportStore()
@@ -102,6 +221,62 @@ export function createFormsRoutes(
       return c.json({ error: "Pending import not found or expired." }, 404);
     }
     return c.json({ rawText });
+  });
+
+  router.post("/publish", async (c) => {
+    let rawBody: unknown;
+    try {
+      rawBody = await c.req.json();
+    } catch {
+      return c.json({ error: "Invalid JSON body." }, 400);
+    }
+
+    const parsed = publishFormBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return c.json(
+        { error: parsed.error.errors[0]?.message || "Invalid publish payload." },
+        400
+      );
+    }
+
+    const { projectId, questions, languages, saveLanguages, appearance, importMetadata } =
+      parsed.data;
+
+    try {
+      const outcome = await db.transaction(async (tx): Promise<"ok" | "not_found" | "template"> => {
+        const lookup = await tx.query<{ id: string; is_template: boolean }>(
+          `SELECT id, is_template FROM public.projects WHERE id = $1::uuid`,
+          [projectId]
+        );
+        if (!lookup.rows[0]) return "not_found";
+        if (lookup.rows[0].is_template === true) return "template";
+
+        await tx.query(
+          `UPDATE public.projects SET updated_at = now() WHERE id = $1::uuid`,
+          [projectId]
+        );
+        await writeFormActivities(tx, projectId, {
+          questions: questions as unknown as MapperBuilderQuestion[],
+          languages,
+          saveLanguages: Boolean(saveLanguages),
+          appearance,
+          importMetadata,
+        });
+        return "ok";
+      });
+
+      if (outcome === "not_found") {
+        return c.json({ error: "Project not found." }, 404);
+      }
+      if (outcome === "template") {
+        return c.json({ error: "Cannot publish directly to a template project." }, 400);
+      }
+
+      return c.json({ status: "published" });
+    } catch (err) {
+      console.error("[forms] Failed to publish form:", err);
+      return c.json({ error: "Could not publish form." }, 500);
+    }
   });
 
   router.post(
@@ -197,7 +372,6 @@ export function createFormsRoutes(
       }
 
       const deserialized = deserializeCerneFileToForm(validated.data);
-      const derived = deriveLegacyActivityPayloads(deserialized.questions, deserialized.languages);
       const resolvedName = projectName || deserialized.title;
       const resolvedDesc = projectDescription ?? deserialized.description;
 
@@ -238,79 +412,13 @@ export function createFormsRoutes(
             projectRow = created.rows[0];
           }
 
-          const projectId = String(projectRow.id);
-
-          await upsertActivity(tx, projectId, "build", "form-appearance", "form-languages", deserialized.languages);
-          await upsertActivity(tx, projectId, "design", "form-builder", "form-builder-questions", deserialized.questions);
-          await upsertActivity(tx, projectId, "collection", "public-form", "form-builder-questions", deserialized.questions);
-
-          if (derived.storyQuestion !== null) {
-            await upsertActivity(tx, projectId, "design", "story-question", "story-questions", {
-              story_question: derived.storyQuestion,
-            });
-            await upsertActivity(tx, projectId, "collection", "story-questions", "story-questions", {
-              question: derived.storyQuestion,
-            });
-            await upsertActivity(tx, projectId, "collection", "public-form", "story-question", {
-              question: derived.storyQuestion,
-            });
-          }
-
-          await upsertActivity(tx, projectId, "design", "questions", "slider-questions", {
-            sliderQuestions: derived.sliderQuestions,
+          await writeFormActivities(tx, String(projectRow.id), {
+            questions: deserialized.questions,
+            languages: deserialized.languages,
+            saveLanguages: true,
+            appearance: deserialized.appearance,
+            importMetadata: deserialized.importMetadata,
           });
-          await upsertActivity(tx, projectId, "collection", "public-form", "slider-questions", {
-            sliderQuestions: derived.sliderQuestions,
-          });
-
-          await upsertActivity(tx, projectId, "design", "questions", "triangle-questions", {
-            triangleQuestions: derived.triangleQuestions,
-          });
-          await upsertActivity(tx, projectId, "collection", "public-form", "triangle-questions", {
-            triangleQuestions: derived.triangleQuestions,
-          });
-
-          await upsertActivity(tx, projectId, "design", "questions", "participant-questions", {
-            participantQuestions: derived.participantQuestions,
-            includePreferNotToSay: derived.hasAnyOptOut,
-          });
-          await upsertActivity(
-            tx,
-            projectId,
-            "collection",
-            "questions",
-            "participant-questions",
-            derived.participantQuestions
-          );
-          await upsertActivity(tx, projectId, "collection", "public-form", "participant-questions", {
-            participantQuestions: derived.participantQuestions,
-            includePreferNotToSay: derived.hasAnyOptOut,
-          });
-
-          await upsertActivity(tx, projectId, "design", "questions", "question-type", {
-            questionType: derived.questionType,
-          });
-          await upsertActivity(tx, projectId, "collection", "public-form", "question-type", {
-            questionType: derived.questionType,
-          });
-
-          if (deserialized.appearance) {
-            await upsertActivity(tx, projectId, "build", "form-appearance", "form-appearance-editor", {
-              ...deserialized.appearance,
-              logoUrl: "",
-            });
-          }
-
-          if (deserialized.importMetadata) {
-            await upsertActivity(
-              tx,
-              projectId,
-              "design",
-              "form-import",
-              "cerne-import-metadata",
-              deserialized.importMetadata
-            );
-          }
 
           return { kind: "ok", project: projectRow };
         });

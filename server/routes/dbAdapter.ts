@@ -531,6 +531,7 @@ const adminSubmitStorySchema = z.object({
   isImported: z.boolean().optional().default(false),
   storySource: z.string().max(100).optional().nullable(),
   transcriptionStatus: z.string().max(50).optional().default("completed"),
+  createdAt: z.string().datetime({ offset: true }).optional().nullable(),
   ...storySubmissionFieldsSchema,
 });
 
@@ -563,7 +564,7 @@ export function createDbAdapterRoutes(db: PGlite): Hono {
           isImported: payload.isImported,
           storySource: payload.storySource ?? null,
           transcriptionStatus: payload.transcriptionStatus,
-          createdAt: null,
+          createdAt: payload.createdAt ?? null,
           payload,
         })
       );

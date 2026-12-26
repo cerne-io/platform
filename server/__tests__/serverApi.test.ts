@@ -968,6 +968,7 @@ describe("Phase 3 Hono Server & DB/RPC Adapter", () => {
     });
     const cookie = extractCookiePair(unlockRes.headers.get("set-cookie"));
 
+    const createdAt = "2026-01-10T00:00:00.000Z";
     const okRes = await app.request("/api/db/submit-story", {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: cookie },
@@ -975,19 +976,53 @@ describe("Phase 3 Hono Server & DB/RPC Adapter", () => {
         projectId: seededProjectId,
         title: "Admin story",
         text: "Collected in session",
-        sliderResponses: [{ questionId: 1, questionText: "Pace", value: 40 }],
-        triangleResponses: [{ questionId: 2, questionText: "Focus", xPosition: 50, yPosition: 50 }],
+        createdAt,
+        sliderResponses: [{ questionId: 1, questionText: "Pace", value: 40.6 }],
+        triangleResponses: [{ questionId: 2, questionText: "Focus", xPosition: 40.4, yPosition: 49.7 }],
         participantResponses: [{ questionId: "role", questionText: "Role", response: "Lead" }],
       }),
     });
     expect(okRes.status).toBe(201);
     const { storyId } = (await okRes.json()) as { storyId: string };
-    const sliders = await db.query("SELECT 1 FROM public.slider_responses WHERE story_id = $1", [storyId]);
-    const triangles = await db.query("SELECT 1 FROM public.triangle_responses WHERE story_id = $1", [storyId]);
+    const storyRow = await db.query<{ created_at: Date }>(
+      "SELECT created_at FROM public.stories WHERE id = $1",
+      [storyId]
+    );
+    expect(storyRow.rows[0]?.created_at.toISOString()).toBe(createdAt);
+    const sliders = await db.query<{ value: number }>(
+      "SELECT value FROM public.slider_responses WHERE story_id = $1",
+      [storyId]
+    );
+    const triangles = await db.query<{ x_position: number; y_position: number }>(
+      "SELECT x_position, y_position FROM public.triangle_responses WHERE story_id = $1",
+      [storyId]
+    );
     const parts = await db.query("SELECT 1 FROM public.participant_responses WHERE story_id = $1", [storyId]);
-    expect(sliders.rows).toHaveLength(1);
-    expect(triangles.rows).toHaveLength(1);
+    expect(sliders.rows).toEqual([{ value: 41 }]);
+    expect(triangles.rows).toEqual([{ x_position: 40, y_position: 50 }]);
     expect(parts.rows).toHaveLength(1);
+
+    // Mid-transaction response failure rolls back the inserted story
+    await db.query(
+      `ALTER TABLE public.participant_responses ADD CONSTRAINT test_admin_rollback_guard CHECK (response <> '__FORCE_ADMIN_ROLLBACK__')`
+    );
+    const rollbackRes = await app.request("/api/db/submit-story", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({
+        projectId: seededProjectId,
+        title: "Rolled back admin story",
+        text: "Should not persist",
+        participantResponses: [
+          { questionId: "role", questionText: "Role", response: "__FORCE_ADMIN_ROLLBACK__" },
+        ],
+      }),
+    });
+    expect(rollbackRes.status).toBe(409);
+    const rolledBack = await db.query(
+      `SELECT id FROM public.stories WHERE title = 'Rolled back admin story'`
+    );
+    expect(rolledBack.rows).toHaveLength(0);
   });
 });
 

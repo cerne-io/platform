@@ -5,39 +5,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { FormBuilderStudio } from '../FormBuilderStudio';
 import { aiAssistantService } from '@/services/aiAssistantService';
 import { generateWithAI } from '@/hooks/slider-questions/sliderQuestionAIGenerator';
-import { saveStoryQuestionWithSync } from '@/services/sync/storyQuestionSyncService';
-import { saveSliderQuestionsWithSync } from '@/services/sync/sliderQuestionsSyncService';
-import { saveParticipantQuestionsWithSync } from '@/services/sync/participantQuestionsSyncService';
-import { saveQuestionType } from '@/services/formConfig/questionTypeService';
-import { saveActivityResponse } from '@/services/supabaseSync/operations/save/saveActivityResponse';
+import { publishFormStructureToProject } from '@/services/cerneFormatService';
 
 const mockInvalidateDesign = vi.fn();
 vi.mock('@/hooks/mutations/useInvalidateDesign', () => ({
   useInvalidateDesign: () => mockInvalidateDesign,
 }));
 
-vi.mock('@/services/sync/storyQuestionSyncService', () => ({
-  saveStoryQuestionWithSync: vi.fn().mockResolvedValue(true),
-}));
-
-vi.mock('@/services/sync/sliderQuestionsSyncService', () => ({
-  saveSliderQuestionsWithSync: vi.fn().mockResolvedValue(true),
-}));
-
-vi.mock('@/services/sync/triangleQuestionsSyncService', () => ({
-  saveTriangleQuestionsWithSync: vi.fn().mockResolvedValue(undefined),
-}));
-
-vi.mock('@/services/sync/participantQuestionsSyncService', () => ({
-  saveParticipantQuestionsWithSync: vi.fn().mockResolvedValue(true),
-}));
-
-vi.mock('@/services/formConfig/questionTypeService', () => ({
-  saveQuestionType: vi.fn().mockResolvedValue(true),
-}));
-
-vi.mock('@/services/supabaseSync/operations/save/saveActivityResponse', () => ({
-  saveActivityResponse: vi.fn().mockResolvedValue({ id: 'mock-resp' }),
+vi.mock('@/services/cerneFormatService', () => ({
+  publishFormStructureToProject: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('@/services/factors/useInfluencingFactors', () => ({
@@ -336,27 +312,11 @@ describe('FormBuilderStudio', () => {
     fireEvent.click(saveButton);
 
     await waitFor(() => {
-      expect(saveStoryQuestionWithSync).toHaveBeenCalledWith('test-project', 'Test Story Question');
-      expect(saveSliderQuestionsWithSync).toHaveBeenCalled();
-      expect(saveParticipantQuestionsWithSync).toHaveBeenCalled();
-      expect(saveQuestionType).toHaveBeenCalledWith('test-project', 'slider');
+      expect(publishFormStructureToProject).toHaveBeenCalledWith('test-project', {
+        questions: expect.any(Array),
+        languages: { defaultLanguage: 'en', enabledLanguages: ['en'] },
+      });
       expect(mockInvalidateDesign).toHaveBeenCalledWith('test-project');
     });
-
-    // Also verifies that form-builder-questions was saved to both canonical and public-form locations
-    expect(saveActivityResponse).toHaveBeenCalledWith(
-      'test-project',
-      'design',
-      'form-builder',
-      'form-builder-questions',
-      expect.any(Array)
-    );
-    expect(saveActivityResponse).toHaveBeenCalledWith(
-      'test-project',
-      'collection',
-      'public-form',
-      'form-builder-questions',
-      expect.any(Array)
-    );
   });
 });

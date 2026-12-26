@@ -1,9 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useStoryImport } from '../useStoryImport';
-import * as sliderOps from '../collect/form-submission/sliderResponseOperations';
-import * as triangleOps from '../collect/form-submission/triangleResponseOperations';
-import * as participantOps from '../collect/form-submission/participantResponseOperations';
 import * as storyOps from '../collect/form-submission/storyOperations';
 import * as csvImportUtils from '@/utils/story/csvImportUtils';
 import { useToast } from '@/components/ui/use-toast';
@@ -23,37 +20,23 @@ vi.mock('@/integrations/supabase/client', () => ({
       getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null }),
     },
     rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
-    from: vi.fn().mockReturnValue({
-      select: vi.fn().mockReturnValue({
-        eq: vi.fn().mockResolvedValue({ count: 0, error: null }),
-      }),
-    }),
   },
 }));
 
 vi.mock('../collect/form-submission/storyOperations', () => ({
-  saveStory: vi.fn(),
+  submitAuthenticatedStory: vi.fn(),
 }));
 
-vi.mock('../collect/form-submission/sliderResponseOperations', () => ({
-  saveSliderResponses: vi.fn(),
-}));
+vi.mock('@/utils/story/csvImportUtils', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/story/csvImportUtils')>();
+  return {
+    ...actual,
+    parseCSVFile: vi.fn(),
+    isCSVFile: vi.fn().mockReturnValue(true),
+  };
+});
 
-vi.mock('../collect/form-submission/triangleResponseOperations', () => ({
-  saveTriangleResponses: vi.fn(),
-}));
-
-vi.mock('../collect/form-submission/participantResponseOperations', () => ({
-  saveParticipantData: vi.fn(),
-}));
-
-vi.mock('@/utils/story/csvImportUtils', () => ({
-  parseCSVFile: vi.fn(),
-  isCSVFile: vi.fn().mockReturnValue(true),
-  convertCSVToStories: vi.fn(),
-}));
-
-describe('useStoryImport - Partial Error Accounting and Summary Wording', () => {
+describe('useStoryImport - transactional import', () => {
   const mockToast = vi.fn();
   const mockOnSuccess = vi.fn();
 
@@ -66,21 +49,26 @@ describe('useStoryImport - Partial Error Accounting and Summary Wording', () => 
     } as unknown as ReturnType<typeof useProject>);
   });
 
-  it('increments partialErrorCount at most once per successfully imported story when multiple categories fail', async () => {
-    vi.mocked(storyOps.saveStory).mockResolvedValue('story-uuid-1');
-    // Both slider and triangle fail for this story
-    vi.mocked(sliderOps.saveSliderResponses).mockResolvedValue(false);
-    vi.mocked(triangleOps.saveTriangleResponses).mockResolvedValue(false);
-    vi.mocked(participantOps.saveParticipantData).mockResolvedValue(true);
-
-    vi.mocked(csvImportUtils.parseCSVFile).mockResolvedValue([['dummy']] as unknown as Record<string, unknown>[]);
-    vi.mocked(csvImportUtils.convertCSVToStories).mockReturnValue([
+  it('parses decimal triangle coords, clamps slider scores, falls back blank titles, and submits atomically', async () => {
+    vi.mocked(storyOps.submitAuthenticatedStory).mockResolvedValue('story-uuid-1');
+    vi.mocked(csvImportUtils.parseCSVFile).mockResolvedValue([
       {
-        title: 'Story 1',
-        text: 'Narrative text',
-        sliderResponses: [{ question_id: 1, value: 50 }],
-        triangleResponses: [{ question_id: 2, x_position: 10, y_position: 20 }],
-        participantResponses: [],
+        ID: 'not-a-uuid',
+        Date: '2026-01-10',
+        'Story Title': '   ',
+        'Story Text': 'Narrative body',
+        'Emotional Response': 'Hopeful',
+        'Slider 1': '120',
+        'Slider 1 Question Text': 'Clarity',
+        'Slider 1 Left Label': 'Low',
+        'Slider 1 Right Label': 'High',
+        'Triangle 1': 'Support',
+        'Triangle 1 X': '40.4',
+        'Triangle 1 Y': '49.7',
+        'Triangle 1 Top Label': 'Docs',
+        'Triangle 1 Bottom Left Label': 'Peers',
+        'Triangle 1 Bottom Right Label': 'Manager',
+        'Team Role': 'Engineering',
       },
     ]);
 
@@ -91,70 +79,63 @@ describe('useStoryImport - Partial Error Accounting and Summary Wording', () => 
       await result.current.importFile(dummyFile);
     });
 
+    expect(storyOps.submitAuthenticatedStory).toHaveBeenCalledTimes(1);
+    expect(storyOps.submitAuthenticatedStory).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Untitled Story',
+        text: 'Narrative body',
+        emotionalResponse: 'Hopeful',
+        projectId: 'project-123',
+        isImported: true,
+        storySource: 'csv_import',
+        createdAt: '2026-01-10T00:00:00.000Z',
+        sliderResponses: [
+          expect.objectContaining({
+            questionId: 1,
+            questionText: 'Clarity',
+            value: 100,
+            responseType: 'answered',
+          }),
+        ],
+        triangleResponses: [
+          expect.objectContaining({
+            questionId: 1,
+            questionText: 'Support',
+            xPosition: 40.4,
+            yPosition: 49.7,
+            responseType: 'answered',
+          }),
+        ],
+        participantResponses: [
+          {
+            questionId: 'team_role',
+            questionText: 'Team Role',
+            choiceId: 'Engineering',
+            choiceText: 'Engineering',
+          },
+        ],
+      }),
+      'project-123',
+      'user-1'
+    );
     expect(mockOnSuccess).toHaveBeenCalled();
     expect(mockToast).toHaveBeenCalledWith(
       expect.objectContaining({
-        title: 'Import completed with warnings',
-        description: 'Imported 1 stories. Question responses could not be fully saved for 1 stories.',
-        variant: 'destructive',
+        title: 'Import completed',
+        description: 'Successfully imported 1 stories with their responses.',
+        variant: 'default',
       })
     );
   });
 
-  it('accurately reports mixed primary failures and secondary response errors', async () => {
-    // Story 1: succeeds with partial response failure
-    // Story 2: fails primary save
-    vi.mocked(storyOps.saveStory)
+  it('reports mixed success and failure counts accurately', async () => {
+    vi.mocked(storyOps.submitAuthenticatedStory)
       .mockResolvedValueOnce('story-uuid-1')
-      .mockResolvedValueOnce(null as unknown as string); // primary failure
+      .mockResolvedValueOnce(null);
 
-    vi.mocked(sliderOps.saveSliderResponses).mockResolvedValue(false);
-    vi.mocked(triangleOps.saveTriangleResponses).mockResolvedValue(true);
-    vi.mocked(participantOps.saveParticipantData).mockResolvedValue(true);
-
-    vi.mocked(csvImportUtils.parseCSVFile).mockResolvedValue([['dummy']] as unknown as Record<string, unknown>[]);
-    vi.mocked(csvImportUtils.convertCSVToStories).mockReturnValue([
-      {
-        title: 'Story 1',
-        text: 'Text 1',
-        sliderResponses: [{ question_id: 1, value: 50 }],
-      },
-      {
-        title: 'Story 2',
-        text: 'Text 2',
-        sliderResponses: [{ question_id: 1, value: 50 }],
-      },
-    ]);
-
-    const { result } = renderHook(() => useStoryImport(mockOnSuccess));
-    const dummyFile = new File(['csv content'], 'stories.csv', { type: 'text/csv' });
-
-    await act(async () => {
-      await result.current.importFile(dummyFile);
-    });
-
-    expect(mockToast).toHaveBeenCalledWith(
-      expect.objectContaining({
-        title: 'Import completed with warnings',
-        description: 'Imported 1 stories; 1 stories failed to import. Question responses could not be fully saved for 1 imported stories.',
-        variant: 'destructive',
-      })
-    );
-  });
-
-  it('reports standard success when all stories and secondary responses succeed', async () => {
-    vi.mocked(storyOps.saveStory).mockResolvedValue('story-uuid-1');
-    vi.mocked(sliderOps.saveSliderResponses).mockResolvedValue(true);
-    vi.mocked(triangleOps.saveTriangleResponses).mockResolvedValue(true);
-    vi.mocked(participantOps.saveParticipantData).mockResolvedValue(true);
-
-    vi.mocked(csvImportUtils.parseCSVFile).mockResolvedValue([['dummy']] as unknown as Record<string, unknown>[]);
-    vi.mocked(csvImportUtils.convertCSVToStories).mockReturnValue([
-      {
-        title: 'Story 1',
-        text: 'Text 1',
-        sliderResponses: [{ question_id: 1, value: 50 }],
-      },
+    vi.mocked(csvImportUtils.parseCSVFile).mockResolvedValue([
+      { ID: '1', Date: '2026-01-01', 'Story Title': 'Story 1', 'Story Text': 'Text 1', 'Emotional Response': 'Calm' },
+      { ID: '2', Date: '2026-01-02', 'Story Title': 'Story 2', 'Story Text': 'Text 2', 'Emotional Response': 'Tense' },
     ]);
 
     const { result } = renderHook(() => useStoryImport(mockOnSuccess));
@@ -167,8 +148,8 @@ describe('useStoryImport - Partial Error Accounting and Summary Wording', () => 
     expect(mockToast).toHaveBeenCalledWith(
       expect.objectContaining({
         title: 'Import completed',
-        description: 'Successfully imported 1 stories with their responses.',
-        variant: 'default',
+        description: 'Successfully imported 1 stories with their responses. Failed to import 1 stories.',
+        variant: 'destructive',
       })
     );
   });
@@ -194,7 +175,7 @@ describe('useStoryImport - Partial Error Accounting and Summary Wording', () => 
       })
     );
     expect(mockOnSuccess).not.toHaveBeenCalled();
-    expect(storyOps.saveStory).not.toHaveBeenCalled();
+    expect(storyOps.submitAuthenticatedStory).not.toHaveBeenCalled();
   });
 
   it('imports into draft projects without a 15-story cap or get_user_roles RPC', async () => {
@@ -203,11 +184,10 @@ describe('useStoryImport - Partial Error Accounting and Summary Wording', () => 
       activeProject: { id: 'draft-proj-1', user_id: 'user-1', is_active: false },
       currentUserProjectRole: 'owner',
     } as unknown as ReturnType<typeof useProject>);
-    vi.mocked(storyOps.saveStory).mockResolvedValue('story-uuid-16');
+    vi.mocked(storyOps.submitAuthenticatedStory).mockResolvedValue('story-uuid-16');
 
-    vi.mocked(csvImportUtils.parseCSVFile).mockResolvedValue([['dummy']] as unknown as Record<string, unknown>[]);
-    vi.mocked(csvImportUtils.convertCSVToStories).mockReturnValue([
-      { title: 'Story 16', text: 'Allowed in OSS' },
+    vi.mocked(csvImportUtils.parseCSVFile).mockResolvedValue([
+      { ID: '16', Date: '2026-01-03', 'Story Title': 'Story 16', 'Story Text': 'Allowed in OSS', 'Emotional Response': 'Fine' },
     ]);
 
     const { result } = renderHook(() => useStoryImport(mockOnSuccess));
@@ -218,7 +198,7 @@ describe('useStoryImport - Partial Error Accounting and Summary Wording', () => 
     });
 
     expect(supabase.rpc).not.toHaveBeenCalled();
-    expect(storyOps.saveStory).toHaveBeenCalledTimes(1);
+    expect(storyOps.submitAuthenticatedStory).toHaveBeenCalledTimes(1);
     expect(mockToast).toHaveBeenCalledWith(
       expect.objectContaining({
         title: 'Import completed',

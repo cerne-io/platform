@@ -244,6 +244,11 @@ describe("PGlite distilled schema & first-boot seed", () => {
        VALUES ($1, 'triangle-1', '["Obs A"]'::jsonb, '["Hyp A"]'::jsonb)`,
       [SAMPLE_PROJECT_ID]
     );
+    await db.query(
+      `INSERT INTO public.stories (id, st_project_id, title, text, created_at)
+       VALUES ('20000000-0000-0000-0000-000000000999', $1, 'Empty Responses Story', 'No signifiers yet', now() - interval '10 days')`,
+      [SAMPLE_PROJECT_ID]
+    );
 
     const dashboard = await db.query<{
       payload: {
@@ -273,11 +278,15 @@ describe("PGlite distilled schema & first-boot seed", () => {
     expect(payload?.formConfig.length).toBeGreaterThanOrEqual(8);
     expect(payload?.observations[0].question_id).toBe("triangle-1");
     expect(payload?.observations[0].observations).toEqual(["Obs A"]);
-    expect(payload?.stories).toHaveLength(6);
+    expect(payload?.stories).toHaveLength(7);
     expect(payload?.stories[0].sliderResponses).toHaveLength(3);
     expect(payload?.stories[0].triangleResponses).toHaveLength(2);
     expect(payload?.stories[0].participantResponses).toHaveLength(2);
     expect(payload?.stories[0]).not.toHaveProperty("user_id");
+    const emptyStory = payload?.stories.find((s) => s.title === "Empty Responses Story");
+    expect(emptyStory?.sliderResponses).toEqual([]);
+    expect(emptyStory?.triangleResponses).toEqual([]);
+    expect(emptyStory?.participantResponses).toEqual([]);
 
     // show_pattern_insights = false hides observations
     await db.query(`UPDATE public.dashboard_tokens SET show_pattern_insights = false WHERE id = $1`, [

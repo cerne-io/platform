@@ -78,6 +78,9 @@ export interface StoryData {
 
   /** User ID for authenticated submissions */
   userId?: string | null;
+
+  /** Optional ISO timestamp override (e.g. preserving CSV import dates) */
+  createdAt?: string;
 }
 
 // Add the missing FormSubmissionHandler type

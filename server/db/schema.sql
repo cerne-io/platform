@@ -909,6 +909,71 @@ BEGIN
   END IF;
 
   -- Query live stories and responses directly (omitting user_id and author name)
+  -- shortcut: caps public dashboard payload at 2000 newest stories to fit 256MB containers; add cursor pagination if a workspace exceeds 2000 stories
+  WITH project_stories AS (
+    SELECT *
+    FROM public.stories
+    WHERE st_project_id = v_project_id
+    ORDER BY created_at DESC, id ASC
+    LIMIT 2000
+  ),
+  slider_agg AS (
+    SELECT
+      sr.story_id,
+      json_agg(
+        json_build_object(
+          'id', sr.id,
+          'question_id', sr.question_id,
+          'question_text', sr.question_text,
+          'value', sr.value,
+          'left_label', COALESCE(sr.left_label, ''),
+          'right_label', COALESCE(sr.right_label, ''),
+          'response_type', sr.response_type
+        ) ORDER BY sr.question_id ASC
+      ) AS responses
+    FROM public.slider_responses sr
+    WHERE sr.story_id IN (SELECT id FROM project_stories)
+    GROUP BY sr.story_id
+  ),
+  triangle_agg AS (
+    SELECT
+      tr.story_id,
+      json_agg(
+        json_build_object(
+          'id', tr.id,
+          'question_id', tr.question_id,
+          'question_text', tr.question_text,
+          'x_position', tr.x_position,
+          'y_position', tr.y_position,
+          'top_label', COALESCE(tr.top_label, 'Top'),
+          'bottom_left_label', COALESCE(tr.bottom_left_label, 'Left'),
+          'bottom_right_label', COALESCE(tr.bottom_right_label, 'Right'),
+          'response_type', tr.response_type
+        ) ORDER BY tr.question_id ASC
+      ) AS responses
+    FROM public.triangle_responses tr
+    WHERE tr.story_id IN (SELECT id FROM project_stories)
+    GROUP BY tr.story_id
+  ),
+  participant_agg AS (
+    SELECT
+      pr.story_id,
+      json_agg(
+        json_build_object(
+          'id', pr.id,
+          'question_id', pr.question_id,
+          'question_text', pr.question_text,
+          'response', pr.response,
+          'response_type', CASE
+            WHEN pr.response IS NULL OR pr.response = '' THEN 'skipped'
+            ELSE 'answered'
+          END
+        ) ORDER BY pr.question_id ASC
+      ) AS responses
+    FROM public.participant_responses pr
+    WHERE pr.story_id IN (SELECT id FROM project_stories)
+    GROUP BY pr.story_id
+  )
   SELECT json_agg(
     json_build_object(
       'id', s.id,
@@ -924,67 +989,15 @@ BEGIN
       'isPublic', true,
       'isImported', s.is_imported,
       'additional_comments', s.additional_comments,
-      'sliderResponses', COALESCE(
-        (
-          SELECT json_agg(
-            json_build_object(
-              'id', sr.id,
-              'question_id', sr.question_id,
-              'question_text', sr.question_text,
-              'value', sr.value,
-              'left_label', COALESCE(sr.left_label, ''),
-              'right_label', COALESCE(sr.right_label, ''),
-              'response_type', sr.response_type
-            ) ORDER BY sr.question_id ASC
-          )
-          FROM public.slider_responses sr
-          WHERE sr.story_id = s.id
-        ),
-        '[]'::json
-      ),
-      'triangleResponses', COALESCE(
-        (
-          SELECT json_agg(
-            json_build_object(
-              'id', tr.id,
-              'question_id', tr.question_id,
-              'question_text', tr.question_text,
-              'x_position', tr.x_position,
-              'y_position', tr.y_position,
-              'top_label', COALESCE(tr.top_label, 'Top'),
-              'bottom_left_label', COALESCE(tr.bottom_left_label, 'Left'),
-              'bottom_right_label', COALESCE(tr.bottom_right_label, 'Right'),
-              'response_type', tr.response_type
-            ) ORDER BY tr.question_id ASC
-          )
-          FROM public.triangle_responses tr
-          WHERE tr.story_id = s.id
-        ),
-        '[]'::json
-      ),
-      'participantResponses', COALESCE(
-        (
-          SELECT json_agg(
-            json_build_object(
-              'id', pr.id,
-              'question_id', pr.question_id,
-              'question_text', pr.question_text,
-              'response', pr.response,
-              'response_type', CASE
-                WHEN pr.response IS NULL OR pr.response = '' THEN 'skipped'
-                ELSE 'answered'
-              END
-            ) ORDER BY pr.question_id ASC
-          )
-          FROM public.participant_responses pr
-          WHERE pr.story_id = s.id
-        ),
-        '[]'::json
-      )
-    ) ORDER BY s.created_at DESC
+      'sliderResponses', COALESCE(sa.responses, '[]'::json),
+      'triangleResponses', COALESCE(ta.responses, '[]'::json),
+      'participantResponses', COALESCE(pa.responses, '[]'::json)
+    ) ORDER BY s.created_at DESC, s.id ASC
   ) INTO v_stories_data
-  FROM public.stories s
-  WHERE s.st_project_id = v_project_id;
+  FROM project_stories s
+  LEFT JOIN slider_agg sa ON sa.story_id = s.id
+  LEFT JOIN triangle_agg ta ON ta.story_id = s.id
+  LEFT JOIN participant_agg pa ON pa.story_id = s.id;
 
   SELECT
     EXISTS (
