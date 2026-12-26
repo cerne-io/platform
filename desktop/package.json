@@ -2,6 +2,10 @@
   "name": "cerne-desktop",
   "version": "2.3.0",
   "homepage": "https://cerne.io",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cerne-io/platform.git"
+  },
   "author": "Hosting Learning OÜ <team@cerne.io>",
   "desktopName": "cerne.desktop",
   "description": "Cerne OSS macOS Menu Bar App",
@@ -22,6 +26,13 @@
   "build": {
     "appId": "io.cerne.platform",
     "productName": "Cerne",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "cerne-io",
+        "repo": "platform"
+      }
+    ],
     "fileAssociations": [
       {
         "ext": "cerne",
