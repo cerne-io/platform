@@ -75,9 +75,20 @@ jobs:
         with:
           node-version: 22
 
-      - name: Wait briefly for npm registry propagation
+      - name: Wait for npm registry propagation
         shell: bash
-        run: sleep 15
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          for i in $(seq 1 24); do
+            if [ "$(npm view "@cerne-io/platform@${TAG_VERSION}" version 2>/dev/null || true)" = "$TAG_VERSION" ]; then
+              echo "@cerne-io/platform@${TAG_VERSION} is live on npm."
+              exit 0
+            fi
+            echo "Waiting for @cerne-io/platform@${TAG_VERSION} on npm (attempt $i/24)..."
+            sleep 5
+          done
+          echo "Timed out waiting for @cerne-io/platform@${TAG_VERSION} on npm."
+          exit 1
 
       - name: Install desktop dependencies
         working-directory: desktop

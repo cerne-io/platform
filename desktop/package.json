@@ -65,6 +65,7 @@
       "notarize": true
     },
     "dmg": {
+      "artifactName": "Cerne-macOS-${arch}.${ext}",
       "title": "Cerne OSS",
       "contents": [
         {
@@ -84,6 +85,7 @@
       "icon": "assets/icon.ico"
     },
     "nsis": {
+      "artifactName": "Cerne-Windows-Setup.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
     },
@@ -92,6 +94,12 @@
       "icon": "assets/icon.png",
       "category": "Utility",
       "syncDesktopName": true
+    },
+    "deb": {
+      "artifactName": "Cerne-Linux_${arch}.${ext}"
+    },
+    "appImage": {
+      "artifactName": "Cerne-Linux.${ext}"
     }
   }
 }
