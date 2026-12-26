@@ -30,7 +30,8 @@
       {
         "provider": "github",
         "owner": "cerne-io",
-        "repo": "platform"
+        "repo": "platform",
+        "releaseType": "release"
       }
     ],
     "fileAssociations": [
