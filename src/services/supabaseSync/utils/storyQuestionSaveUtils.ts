@@ -1,4 +1,4 @@
-import { processAIResponse } from '../storyQuestionSyncBase';
+import { processAIResponse } from '@/components/design/improver/questionUtils';
 import { saveActivityResponse } from '../operations';
 import { debugLog, debugWarn, debugError } from "@/utils/debugLogger";
 import { safeParseStoryQuestion } from "@/utils/formLocalization";

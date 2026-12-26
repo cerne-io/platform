@@ -1,7 +1,6 @@
 
 import { supabase } from "@/integrations/supabase/client";
 
-import { processAIResponse } from "../../storyQuestionSyncBase";
 import { debugLog, debugError, debugWarn } from "@/utils/debugLogger";
 import { safeParseStoryQuestion } from "@/utils/formLocalization";
 
@@ -158,7 +157,7 @@ export const processExtractedQuestion = (
         return parsedExtracted;
       }
 
-      const processedQuestion = processAIResponse(parsedExtracted);
+      const processedQuestion = parsedExtracted.trim();
       if (processedQuestion && processedQuestion.trim().length > 3) {
         return processedQuestion;
       }
