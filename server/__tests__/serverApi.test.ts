@@ -83,7 +83,14 @@ describe("Phase 3 Hono Server & DB/RPC Adapter", () => {
       const routeRes = await spaApp.request("/projects");
       expect(routeRes.status).toBe(200);
       expect(routeRes.headers.get("cache-control")).toBe("no-store");
+      expect(routeRes.headers.get("x-frame-options")).toBe("DENY");
+      expect(routeRes.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
       expect(await routeRes.text()).toContain("Cerne");
+
+      const embedDashboardRes = await spaApp.request("/public-dashboard/test-token");
+      expect(embedDashboardRes.status).toBe(200);
+      expect(embedDashboardRes.headers.get("x-frame-options")).toBeNull();
+      expect(embedDashboardRes.headers.get("content-security-policy")).toContain("frame-ancestors *");
 
       const apiNotFound = await spaApp.request("/api/missing-when-spa-enabled");
       expect(apiNotFound.status).toBe(404);
@@ -872,7 +879,18 @@ describe("Phase 3 Hono Server & DB/RPC Adapter", () => {
     });
     expect(unauthCsrfRes.status).toBe(403);
 
-    // Logout revokes cookie server-side
+    // Cross-origin logout is blocked with 403 and does not revoke the session
+    const crossOriginLogout = await app1.request("/api/auth/logout", {
+      method: "POST",
+      headers: { Cookie: cookie, "Sec-Fetch-Site": "cross-site" },
+    });
+    expect(crossOriginLogout.status).toBe(403);
+    const stillUnlocked = await app1.request("/api/auth/status", {
+      headers: { Cookie: cookie },
+    });
+    expect(((await stillUnlocked.json()) as { unlocked: boolean }).unlocked).toBe(true);
+
+    // Same-origin logout revokes cookie server-side
     const logoutRes = await app1.request("/api/auth/logout", {
       method: "POST",
       headers: { Cookie: cookie },
@@ -910,7 +928,9 @@ describe("Phase 3 Hono Server & DB/RPC Adapter", () => {
     const { app, db, seededFormId } = await setup();
     const healthRes = await app.request("/api/health");
     expect(healthRes.headers.get("cache-control")).toBe("no-store");
+    expect(healthRes.headers.get("x-frame-options")).toBe("DENY");
     expect(healthRes.headers.get("content-security-policy")).toContain("script-src 'self'");
+    expect(healthRes.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
 
     const submitRes = await app.request("/api/public/submit-story", {
       method: "POST",

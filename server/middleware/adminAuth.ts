@@ -160,6 +160,9 @@ export function createAdminAuth(config: AdminAuthConfig): {
   };
 
   const logoutHandler = (c: Context): Response => {
+    if (isCrossOriginBrowserMutation(c)) {
+      return c.json({ error: "Cross-origin request blocked" }, 403);
+    }
     const cookieToken = getCookie(c, ADMIN_COOKIE_NAME);
     if (cookieToken) {
       if (revokedTokens.size >= MAX_REVOKED_TOKENS) {

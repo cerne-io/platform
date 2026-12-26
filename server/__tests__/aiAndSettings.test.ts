@@ -619,5 +619,25 @@ describe("Phase 5 AI Backend & Workspace Settings", () => {
       response: "How did the team respond?",
     });
   });
+
+  it("rate limits public AI routes with publicAiMax separately from publicRpcMax", async () => {
+    const { app } = await setup({
+      adminPassword: "ai-rl-password",
+      rateLimits: { publicRpcMax: 100, publicAiMax: 2, windowMs: 60_000 },
+    });
+
+    const send = () =>
+      app.request("/api/ai/interviewer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: "Hello" }),
+      });
+
+    expect((await send()).status).toBe(401);
+    expect((await send()).status).toBe(401);
+    const limited = await send();
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("retry-after")).toBeTruthy();
+  });
 });
 

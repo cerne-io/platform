@@ -73,7 +73,7 @@ describe("startServer", () => {
   it("rejects cleanly with EADDRINUSE and closes PGlite when port is already occupied", async () => {
     const tmpDataDir = mkdtempSync(path.join(os.tmpdir(), "cerne-busy-data-"));
     const blocker = net.createServer();
-    await new Promise<void>((resolve) => blocker.listen(0, () => resolve()));
+    await new Promise<void>((resolve) => blocker.listen(0, "127.0.0.1", () => resolve()));
     const busyPort = (blocker.address() as net.AddressInfo).port;
 
     let recoveryServer: Awaited<ReturnType<typeof startServer>> | null = null;
@@ -124,7 +124,7 @@ describe("CLI entrypoint", () => {
         let output = "";
         const onData = (chunk: Buffer) => {
           output += chunk.toString("utf8");
-          if (output.includes(`Listening on http://0.0.0.0:${port}`)) {
+          if (output.includes(`Listening on http://127.0.0.1:${port}`)) {
             clearTimeout(timer);
             resolve();
           }

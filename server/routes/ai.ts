@@ -635,7 +635,7 @@ export function createAiRoutes(deps: AiRoutesDeps): Hono {
         .join("\n\n");
 
       const messages: ChatCompletionMessage[] = [{ role: "system", content: systemPrompt }];
-      // shortcut: relies on existing 120/min/IP publicAiRateLimit without per-session probe tokens
+      // shortcut: relies on existing 20/min/IP publicAiRateLimit without per-session probe tokens
       const priorMessages = (req.conversationHistory ?? [])
         .filter((msg) => msg.role === "user" || msg.role === "assistant")
         .slice(isAdminSession ? -20 : -2);

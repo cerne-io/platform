@@ -32,6 +32,7 @@ export interface ServerConfig {
     unlockMax?: number;
     publicSubmitMax?: number;
     publicRpcMax?: number;
+    publicAiMax?: number;
     windowMs?: number;
   };
 }
@@ -80,12 +81,17 @@ export async function createApp(
 
   app.use("*", async (c, next) => {
     await next();
+    const isEmbeddablePublicDashboard =
+      c.req.path === "/public-dashboard" ||
+      c.req.path.startsWith("/public-dashboard/");
     c.header("X-Content-Type-Options", "nosniff");
     c.header("Referrer-Policy", "strict-origin-when-cross-origin");
-    c.header("X-Frame-Options", "DENY");
+    if (!isEmbeddablePublicDashboard) {
+      c.header("X-Frame-Options", "DENY");
+    }
     c.header(
       "Content-Security-Policy",
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' blob: data:; media-src 'self' blob:; img-src 'self' data: https: blob:; worker-src 'self' blob:; frame-src 'self';"
+      `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' blob: data:; media-src 'self' blob:; img-src 'self' data: https: blob:; worker-src 'self' blob:; frame-src 'self'; frame-ancestors ${isEmbeddablePublicDashboard ? "*" : "'none'"};`
     );
     if (c.req.path.startsWith("/api/")) {
       c.header("Cache-Control", "no-store");
@@ -136,6 +142,12 @@ export async function createApp(
     trustProxy,
     keyPrefix: "pubrpc",
   });
+  const publicAiRateLimit = createRateLimiter({
+    windowMs: windowOneMin,
+    max: config.rateLimits?.publicAiMax ?? 20,
+    trustProxy,
+    keyPrefix: "pubai",
+  });
 
   app.get("/api/auth/status", (c) => auth.statusHandler(c));
   app.post("/api/auth/unlock", unlockRateLimit, (c) => auth.unlockHandler(c));
@@ -169,7 +181,7 @@ export async function createApp(
       db,
       tokenEncryptionKey,
       requireAdminAuth: auth.requireAdminAuth,
-      publicAiRateLimit: publicRpcRateLimit,
+      publicAiRateLimit,
     })
   );
 
@@ -193,6 +205,7 @@ export async function createApp(
 
 export interface StartServerOptions {
   port?: number;
+  hostname?: string;
   dataDir?: string;
   distDir?: string;
   seedSampleProject?: boolean;
@@ -240,6 +253,7 @@ export async function startServer(
   });
 
   const requestedPort = Number(options.port ?? process.env.PORT ?? 3000);
+  const hostname = options.hostname || process.env.HOST || "127.0.0.1";
   let server!: ReturnType<typeof serve>;
   const boundPort = await new Promise<number>((resolve, reject) => {
     const onError = (err: Error) => {
@@ -249,6 +263,7 @@ export async function startServer(
       {
         fetch: app.fetch,
         port: requestedPort,
+        hostname,
       },
       (info) => {
         server.off("error", onError);
@@ -261,7 +276,7 @@ export async function startServer(
     throw err;
   });
 
-  console.warn(`[cerne-server] Listening on http://0.0.0.0:${boundPort}`);
+  console.warn(`[cerne-server] Listening on http://${hostname}:${boundPort}`);
 
   let closePromise: Promise<void> | null = null;
   const close = (): Promise<void> => {

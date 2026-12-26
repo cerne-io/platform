@@ -331,15 +331,16 @@ async function startCerneServer() {
 
   process.env.NODE_ENV ||= 'production';
   process.env.ADMIN_PASSWORD = adminPassword;
+  process.env.TRUST_PROXY ||= 'true';
 
   const { startServer } = await import('@cerne-io/platform/server');
   const candidatePort = await findAvailablePort(PREFERRED_PORT);
 
   try {
-    server = await startServer({ port: candidatePort, dataDir, distDir });
+    server = await startServer({ port: candidatePort, hostname: '127.0.0.1', dataDir, distDir });
   } catch (err) {
     if (err?.code === 'EADDRINUSE' && candidatePort !== 0) {
-      server = await startServer({ port: 0, dataDir, distDir });
+      server = await startServer({ port: 0, hostname: '127.0.0.1', dataDir, distDir });
     } else {
       throw err;
     }
