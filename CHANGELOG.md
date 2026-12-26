@@ -7,8 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-25
+
+### Added
+- **Portable `.cerne` Form Format:** Export and import reusable story form designs via the UI, `/api/forms/import`, and desktop double-click file association (`.cerne`).
+- **Desktop Startup & Packaging Polish:** Added automatic port fallback with plain-English startup error dialogs and cross-platform GitHub Actions build/release workflows for macOS, Windows, and Linux.
+- **Dynamic CSV Signifier Columns:** CSV export and import now preserve 4th+ slider and triangle questions dynamically (and safely handle sparse high-numbered headers).
+
+### Changed
+- **Atomic Form Publishing & CSV Story Import:** Form Builder publishing now writes atomically through `POST /api/forms/publish` (with question validation, template protection, and `localStorage` cache invalidation), and CSV story imports run transactionally via `POST /api/db/submit-story` with decimal triangle coordinate rounding, score clamping, and story `Date` preservation.
+- **Public Dashboard Query Performance:** Rewrote `get_public_dashboard_data` using pre-aggregated CTEs with deterministic ordering (`created_at DESC, id ASC`) capped at the 2,000 newest stories to stay within 256 MB containers.
+- **Codebase Cleanup:** Removed dead sync/URL helpers, unused benchmark scripts, and unused `@tailwindcss/typography` dependency.
+
 ### Fixed
+- **Embedded Public Dashboards:** Allowed `<iframe>` embedding on `/public-dashboard/*` (`frame-ancestors *`) while keeping `X-Frame-Options: DENY` and `frame-ancestors 'none'` on all admin routes.
 - **Linux (Wayland) Desktop Tray:** Added a fallback dialog when clicking **Copy Admin Password** from the system tray so users can view or copy the admin password even when Wayland blocks unfocused clipboard writes.
+- **Desktop Workshop Tunnel Proxy Trust:** Enabled `TRUST_PROXY=true` in the desktop wrapper so Cloudflare Quick Tunnel traffic preserves per-participant rate limits and sets `Secure` session cookies over HTTPS.
+
+### Security
+- **Loopback Bind Default:** Local CLI, dev, and desktop servers now bind to `127.0.0.1` by default instead of `0.0.0.0` (`Dockerfile` and `docker-compose.yml` explicitly set `HOST=0.0.0.0`; bare-metal LAN/VPS deployments running `npx` or `node dist-server/index.js` directly can pass `HOST=0.0.0.0`).
+- **Public AI Rate Limit:** Separated `/api/ai/interviewer` and `/api/ai/sentiment` onto a dedicated `20/min/IP` rate limiter instead of sharing the `600/min/IP` public RPC limiter.
+- **Logout CSRF Guard:** Blocked cross-origin browser `POST /api/auth/logout` requests with `403`.
+- **Self-Hosted `.well-known` Cleanup:** Removed leftover SaaS domain-verification files from `public/.well-known/`.
 
 ## [2.2.0] - 2026-12-19
 
