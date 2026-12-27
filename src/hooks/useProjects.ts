@@ -46,31 +46,12 @@ export const useProjects = () => {
   // Create project
   const createProject = useCallback(async (name: string, description: string = "") => {
     try {
-      const result = await createProjectMutation.mutateAsync({ name, description, isTemplate: false });
+      const result = await createProjectMutation.mutateAsync({ name, description });
       return result;
     } catch {
       return null;
     }
   }, [createProjectMutation]);
-
-  // Create template project (superadmins only)
-  const createTemplateProject = useCallback(async (name: string, description: string = "") => {
-    if (!isAdmin) {
-      toast({
-        title: "Permission Denied",
-        description: "Only superadmins can create template projects",
-        variant: "destructive",
-      });
-      return null;
-    }
-
-    try {
-      const result = await createProjectMutation.mutateAsync({ name, description, isTemplate: true });
-      return result;
-    } catch {
-      return null;
-    }
-  }, [createProjectMutation, isAdmin]);
 
   // Copy from template
   const copyFromTemplate = useCallback(async (templateId: string, newName: string) => {
@@ -163,7 +144,6 @@ export const useProjects = () => {
     projects: allProjects,
     loading,
     createProject,
-    createTemplateProject,
     updateProject,
     deleteProject,
     navigateToProject,

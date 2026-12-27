@@ -1,17 +1,20 @@
 import { debugLog } from "@/utils/debugLogger";
-import { Button } from "@/components/ui/button";
 
 import { useState, useEffect, useRef } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
-import { useAuth } from "@/contexts/AuthContext";
 import { useProject } from "@/contexts/ProjectContext";
 import { Project } from "@/types/project";
 import { useProjects } from "@/hooks/useProjects";
 import ProjectFormDialog from "./ProjectFormDialog";
 import ProjectsContent from "./ProjectsContent";
 import CopyTemplateDialog from "./CopyTemplateDialog";
+import { ExportCerneDialog } from "@/components/cerne-format/ExportCerneDialog";
 import { ImportCerneDialog } from "@/components/cerne-format/ImportCerneDialog";
-import { exportProjectAsCerne, importCerneAsNewProject } from "@/services/cerneFormatService";
+import {
+  exportProjectAsCerne,
+  importCerneAsNewProject,
+  type ExportCerneOptions,
+} from "@/services/cerneFormatService";
 import type { CerneFile } from "@/utils/cerneFormat/schema";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -21,10 +24,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { projectsQueryKey } from "@/hooks/queries/useProjectsQuery";
 
 const ProjectsContainer = () => {
-  const { user } = useAuth();
   const { setActiveProject } = useProject();
   const navigate = useNavigate();
-  const isAdmin = Boolean(user);
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const {
@@ -36,18 +37,17 @@ const ProjectsContainer = () => {
     navigateToProject,
     copyFromTemplate,
     projectOwners,
-    createTemplateProject,
   } = useProjects();
 
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isCopyDialogOpen, setIsCopyDialogOpen] = useState(false);
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
+  const [exportTargetProject, setExportTargetProject] = useState<Project | null>(null);
   const [pendingImportFile, setPendingImportFile] = useState<{ name: string; content: string } | null>(null);
   const consumedImportTokenRef = useRef<string | null>(null);
   const [currentProject, setCurrentProject] = useState<Project | null>(null);
   const [templateToCopy, setTemplateToCopy] = useState<Project | null>(null);
-  const [isTemplateDialog, setIsTemplateDialog] = useState(false);
 
 
   // Handle URL-based actions (Deep Linking for Tour)
@@ -105,23 +105,11 @@ const ProjectsContainer = () => {
 
   const handleCreateProject = async (name: string, description: string) => {
     try {
-      // Check if we're creating a template or regular project
-      if (isTemplateDialog) {
-        // Use the template project creation
-        debugLog("Creating a template project");
-        const newProject = await createTemplateProject(name, description);
-        if (newProject) {
-          setIsCreateDialogOpen(false);
-          navigateToProject(newProject);
-        }
-      } else {
-        // Use the standard project creation
-        debugLog("Creating a regular project");
-        const newProject = await createProject(name, description);
-        if (newProject) {
-          setIsCreateDialogOpen(false);
-          navigateToProject(newProject);
-        }
+      debugLog("Creating a regular project");
+      const newProject = await createProject(name, description);
+      if (newProject) {
+        setIsCreateDialogOpen(false);
+        navigateToProject(newProject);
       }
     } catch (err) {
       debugLog("Error in handleCreateProject:", err);
@@ -213,20 +201,21 @@ const ProjectsContainer = () => {
     navigate("/design?step=form-builder");
   };
 
-  const handleExportProject = async (project: Project) => {
-    try {
-      await exportProjectAsCerne(project);
-      toast({
-        title: "Project design exported",
-        description: `Downloaded "${project.name}".`,
-      });
-    } catch (err) {
-      toast({
-        title: "Export failed",
-        description: err instanceof Error ? err.message : "Could not export this form.",
-        variant: "destructive",
-      });
-    }
+  const handleExportProject = async (options: ExportCerneOptions) => {
+    if (!exportTargetProject) return;
+    const exported = await exportProjectAsCerne(
+      exportTargetProject,
+      undefined,
+      undefined,
+      options
+    );
+    toast({
+      title: options.asTemplate ? "Template exported" : "Project design exported",
+      description:
+        exported.type === "cerne.template"
+          ? `Downloaded "${exported.template.slug}.cerne".`
+          : `Downloaded "${exportTargetProject.name}".`,
+    });
   };
 
   return (
@@ -248,28 +237,12 @@ const ProjectsContainer = () => {
             <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground">
               Active Projects
             </h2>
-            {isAdmin && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setIsTemplateDialog(true);
-                  setIsCreateDialogOpen(true);
-                }}
-                className="text-xs text-primary font-medium hover:bg-accent/60"
-              >
-                + New Template
-              </Button>
-            )}
           </div>
 
           <ProjectsContent
             projects={projects}
             loading={loading}
-            onCreateClick={() => {
-              setIsTemplateDialog(false);
-              setIsCreateDialogOpen(true);
-            }}
+            onCreateClick={() => setIsCreateDialogOpen(true)}
             onOpenProject={navigateToProject}
             onEditProject={openProjectForEditing}
             onDeleteProject={(id) => void deleteProject(id)}
@@ -277,7 +250,7 @@ const ProjectsContainer = () => {
             projectOwners={projectOwners}
             onToggleArchive={(project) => void handleToggleArchive(project)}
             onImportClick={() => setIsImportDialogOpen(true)}
-            onExportProject={(project) => void handleExportProject(project)}
+            onExportProject={(project) => setExportTargetProject(project)}
           />
         </div>
       </div>
@@ -302,7 +275,6 @@ const ProjectsContainer = () => {
         onOpenChange={setIsCreateDialogOpen}
         onSubmit={(name, description) => void handleCreateProject(name, description)}
         mode="create"
-        isTemplate={isTemplateDialog}
       />
 
       {/* Edit Project Dialog */}
@@ -325,6 +297,16 @@ const ProjectsContainer = () => {
         mode="new-project"
         initialRawFile={pendingImportFile}
         onImport={handleImportCerne}
+      />
+
+      {/* Export .cerne Dialog */}
+      <ExportCerneDialog
+        open={Boolean(exportTargetProject)}
+        onOpenChange={(open) => {
+          if (!open) setExportTargetProject(null);
+        }}
+        project={exportTargetProject}
+        onExport={handleExportProject}
       />
     </>
   );

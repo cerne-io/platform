@@ -16,6 +16,7 @@ import {
   parseCerneJsonString,
   type CerneFile,
   type CerneImportMetadata,
+  type CerneTemplateMeta,
   type ParseCerneResult,
 } from "@/utils/cerneFormat/schema";
 import {
@@ -31,7 +32,10 @@ export function downloadCerneFile(cerne: CerneFile, filenameBase: string): void 
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = `${slugifyCerneName(filenameBase)}.cerne`;
+  anchor.download =
+    cerne.type === "cerne.template"
+      ? `${cerne.template.slug}.cerne`
+      : `${slugifyCerneName(filenameBase)}.cerne`;
   document.body.appendChild(anchor);
   anchor.click();
   document.body.removeChild(anchor);
@@ -129,7 +133,7 @@ async function fetchProjectActivityRow(
   return null;
 }
 
-async function fetchProjectImportMetadata(
+export async function fetchProjectImportMetadata(
   projectId: string,
   isTemplate: boolean
 ): Promise<CerneImportMetadata | null> {
@@ -159,17 +163,25 @@ function formatExportError(err: unknown): Error {
   return err instanceof Error ? err : new Error("Could not export this form.");
 }
 
+export interface ExportCerneOptions {
+  asTemplate?: boolean;
+  templateMeta?: Partial<CerneTemplateMeta>;
+  designNotes?: string;
+}
+
 export async function exportProjectAsCerne(
   project: Project,
   overrideQuestions?: CerneBuilderQuestion[],
-  overrideLanguages?: ProjectLanguages
+  overrideLanguages?: ProjectLanguages,
+  options?: ExportCerneOptions
 ): Promise<CerneFile> {
-  const isTemplate = Boolean(project.is_template);
+  const isTemplateProject = Boolean(project.is_template);
+  const exportAsTemplate = options?.asTemplate ?? isTemplateProject;
 
   const [languages, appearance, importMetadata] = await Promise.all([
     overrideLanguages
       ? Promise.resolve(overrideLanguages)
-      : isTemplate
+      : isTemplateProject
         ? fetchProjectActivityRow(project.id, true, "form-languages", "build", "form-appearance")
             .then((raw) =>
               raw && typeof raw === "object" && Array.isArray((raw as Record<string, unknown>).enabledLanguages)
@@ -178,17 +190,17 @@ export async function exportProjectAsCerne(
             )
             .catch(() => DEFAULT_LANGUAGES)
         : formLanguageService.getLanguageConfig(project.id),
-    isTemplate
+    isTemplateProject
       ? fetchProjectActivityRow(project.id, true, "form-appearance-editor", "build", "form-appearance")
           .then((raw) => (raw ? validateAppearanceData(raw) : null))
           .catch(() => null)
       : fetchFormAppearance(project.id).catch(() => null),
-    fetchProjectImportMetadata(project.id, isTemplate).catch(() => null),
+    fetchProjectImportMetadata(project.id, isTemplateProject).catch(() => null),
   ]);
 
   let questions = overrideQuestions;
   if (!questions) {
-    const rawBuilder = await fetchProjectActivityRow(project.id, isTemplate, "form-builder-questions");
+    const rawBuilder = await fetchProjectActivityRow(project.id, isTemplateProject, "form-builder-questions");
     const extracted = extractFormBuilderQuestions(rawBuilder);
     if (extracted && extracted.length > 0) {
       questions = extracted;
@@ -202,8 +214,8 @@ export async function exportProjectAsCerne(
 
       const [storyQuestion, sliderQuestions, triangleQuestions, participantData] = await Promise.all([
         getStoryQuestionWithSync(project.id),
-        getSliderQuestionsWithSync(project.id, isTemplate),
-        getTriangleQuestionsWithSync(project.id, isTemplate),
+        getSliderQuestionsWithSync(project.id, isTemplateProject),
+        getTriangleQuestionsWithSync(project.id, isTemplateProject),
         getParticipantQuestionsWithSync(project.id),
       ]);
 
@@ -224,17 +236,20 @@ export async function exportProjectAsCerne(
     cerne = serializeFormToCerneFile({
       title: project.name,
       description: project.description,
-      isTemplate,
+      isTemplate: exportAsTemplate,
       questions,
       languages,
       appearance,
       importMetadata,
+      templateMeta: options?.templateMeta,
+      designNotes: options?.designNotes,
     });
   } catch (err) {
     throw formatExportError(err);
   }
 
-  downloadCerneFile(cerne, project.name);
+  const filenameBase = cerne.type === "cerne.template" ? cerne.template.slug : project.name;
+  downloadCerneFile(cerne, filenameBase);
   return cerne;
 }
 

@@ -69,11 +69,9 @@ const ProjectFormDialog: React.FC<ProjectFormDialogProps> = ({
     ? "Enter details for your new project"
     : "Update your project details";
 
-  if (isTemplate) {
-    title = mode === "create" ? "Create New Template" : "Edit Template";
-    description = mode === "create"
-      ? "Enter details for the template project that all users will see"
-      : "Update the template project details";
+  if (isTemplate && mode === "edit") {
+    title = "Edit Template";
+    description = "Update the template project details";
   }
 
   const submitButtonText = mode === "create" ? "Create Project" : "Save Changes";
@@ -88,11 +86,6 @@ const ProjectFormDialog: React.FC<ProjectFormDialogProps> = ({
           </DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">
             {description}
-            {isTemplate && mode === "create" && (
-              <span className="block mt-2 text-primary font-medium">
-                Note: Template projects will be visible to all users, but only superadmins can modify them.
-              </span>
-            )}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 py-3">

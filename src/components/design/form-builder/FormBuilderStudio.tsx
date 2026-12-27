@@ -24,7 +24,9 @@ import {
   exportProjectAsCerne,
   importCerneIntoExistingProject,
   publishFormStructureToProject,
+  type ExportCerneOptions,
 } from '@/services/cerneFormatService';
+import { ExportCerneDialog } from '@/components/cerne-format/ExportCerneDialog';
 import { ImportCerneDialog } from '@/components/cerne-format/ImportCerneDialog';
 import { reconstructBuilderQuestionsFromFormData } from '@/utils/cerneFormat/mapper';
 import { supabase } from '@/integrations/supabase/client';
@@ -223,6 +225,7 @@ export const FormBuilderStudio: React.FC<FormBuilderStudioProps> = ({ projectId:
   const [isAlertOpen, setIsAlertOpen] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
+  const [isExportOpen, setIsExportOpen] = useState(false);
 
   const { toast } = useToast();
 
@@ -393,6 +396,26 @@ export const FormBuilderStudio: React.FC<FormBuilderStudioProps> = ({ projectId:
       setIsPublishing(false);
     }
   }, [projectId, queryClient, languages, toast, invalidateDesign]);
+
+  const handleExportCerne = useCallback(
+    async (options: ExportCerneOptions) => {
+      if (!activeProject || latestQuestionsRef.current.length === 0) return;
+      const exported = await exportProjectAsCerne(
+        activeProject,
+        latestQuestionsRef.current,
+        languages,
+        options
+      );
+      toast({
+        title: options.asTemplate ? 'Template exported' : 'Project design exported',
+        description:
+          exported.type === 'cerne.template'
+            ? `Downloaded "${exported.template.slug}.cerne".`
+            : `Downloaded "${activeProject.name}".`,
+      });
+    },
+    [activeProject, languages, toast]
+  );
 
   const handleSaveFormClick = useCallback(() => {
     if (hasStories) {
@@ -591,23 +614,7 @@ export const FormBuilderStudio: React.FC<FormBuilderStudioProps> = ({ projectId:
               variant="outline"
               size="sm"
               className="gap-1.5 text-xs font-medium active:scale-[0.98] transition-all duration-150"
-              onClick={() => {
-                if (!activeProject || latestQuestionsRef.current.length === 0) return;
-                void exportProjectAsCerne(activeProject, latestQuestionsRef.current, languages)
-                  .then(() =>
-                    toast({
-                      title: 'Project design exported',
-                      description: `Downloaded "${activeProject.name}".`,
-                    })
-                  )
-                  .catch((err) =>
-                    toast({
-                      title: 'Export failed',
-                      description: err instanceof Error ? err.message : 'Could not export this form.',
-                      variant: 'destructive',
-                    })
-                  );
-              }}
+              onClick={() => setIsExportOpen(true)}
               disabled={questions.length === 0}
             >
               <Download className="h-3.5 w-3.5" /> Export Design
@@ -757,6 +764,13 @@ export const FormBuilderStudio: React.FC<FormBuilderStudioProps> = ({ projectId:
             description: 'Imported form structure has been published to this project.',
           });
         }}
+      />
+
+      <ExportCerneDialog
+        open={isExportOpen}
+        onOpenChange={setIsExportOpen}
+        project={activeProject}
+        onExport={handleExportCerne}
       />
     </div>
   );

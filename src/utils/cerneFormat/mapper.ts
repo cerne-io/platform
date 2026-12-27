@@ -6,6 +6,7 @@ import {
   type CerneFile,
   type CerneImportMetadata,
   type CerneSignifier,
+  type CerneTemplateMeta,
 } from "./schema.ts";
 
 export interface MapperChoiceOption {
@@ -407,6 +408,8 @@ export function serializeFormToCerneFile(input: {
   languages?: MapperProjectLanguages;
   appearance?: MapperFormAppearance | null;
   importMetadata?: CerneImportMetadata | null;
+  templateMeta?: Partial<CerneTemplateMeta>;
+  designNotes?: string;
 }): CerneFile {
   const storyQ = input.questions.find((q) => q.type === "story-question");
   if (!storyQ || !storyQ.label.trim()) {
@@ -562,6 +565,8 @@ export function serializeFormToCerneFile(input: {
       })
     : undefined;
 
+  const resolvedDesignNotes = (input.designNotes ?? input.importMetadata?.designNotes)?.trim();
+
   const base = {
     schemaVersion: CERNE_SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
@@ -582,23 +587,39 @@ export function serializeFormToCerneFile(input: {
     signifiers,
     demographics,
     ...(appearance ? { appearance } : {}),
-    ...(input.importMetadata?.designNotes?.trim()
-      ? { designNotes: input.importMetadata.designNotes.trim() }
-      : {}),
+    ...(resolvedDesignNotes ? { designNotes: resolvedDesignNotes } : {}),
   };
+
+  const hasExplicitTemplateMeta = input.templateMeta !== undefined;
+  const templateSource = hasExplicitTemplateMeta ? input.templateMeta : input.importMetadata;
+  const resolvedSourceUrl = templateSource?.sourceUrl?.trim();
+  const resolvedFacilitationNotes = templateSource?.facilitationNotes?.trim();
+  const resolvedCoAuthors = (templateSource?.coAuthors ?? [])
+    .map((author) => {
+      const name = author.name.trim();
+      const organization = author.organization?.trim();
+      const url = author.url?.trim();
+      return {
+        name,
+        ...(organization ? { organization } : {}),
+        ...(url ? { url } : {}),
+      };
+    })
+    .filter((author) => author.name.length > 0);
 
   const candidate = input.isTemplate
     ? {
         ...base,
         type: "cerne.template" as const,
         template: {
-          slug: slugifyCerneName(input.importMetadata?.derivedFromTemplate || input.title),
-          version: input.importMetadata?.templateVersion || "1.0.0",
-          ...(input.importMetadata?.sourceUrl ? { sourceUrl: input.importMetadata.sourceUrl } : {}),
-          coAuthors: input.importMetadata?.coAuthors || [],
-          ...(input.importMetadata?.facilitationNotes
-            ? { facilitationNotes: input.importMetadata.facilitationNotes }
-            : {}),
+          slug:
+            input.templateMeta?.slug !== undefined
+              ? input.templateMeta.slug.trim()
+              : slugifyCerneName(input.importMetadata?.derivedFromTemplate || input.title),
+          version: (input.templateMeta?.version ?? input.importMetadata?.templateVersion ?? "1.0.0").trim(),
+          ...(resolvedSourceUrl ? { sourceUrl: resolvedSourceUrl } : {}),
+          coAuthors: resolvedCoAuthors,
+          ...(resolvedFacilitationNotes ? { facilitationNotes: resolvedFacilitationNotes } : {}),
         },
       }
     : {

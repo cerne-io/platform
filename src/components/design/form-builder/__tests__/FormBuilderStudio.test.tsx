@@ -14,6 +14,8 @@ vi.mock('@/hooks/mutations/useInvalidateDesign', () => ({
 
 vi.mock('@/services/cerneFormatService', () => ({
   publishFormStructureToProject: vi.fn().mockResolvedValue(undefined),
+  exportProjectAsCerne: vi.fn().mockResolvedValue(undefined),
+  fetchProjectImportMetadata: vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock('@/services/factors/useInfluencingFactors', () => ({

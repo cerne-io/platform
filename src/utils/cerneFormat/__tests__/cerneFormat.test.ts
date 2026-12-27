@@ -285,4 +285,85 @@ describe("cerneFormat schema & mapper", () => {
     expect(rebuilt[0].translations?.es?.label).toBe("Cuenta una historia");
     expect(rebuilt[1].type).toBe("slider");
   });
+
+  it("serializes explicit templateMeta and designNotes, omits blank optionals, and rejects invalid slug/URL", () => {
+    const baseQuestions: MapperBuilderQuestion[] = [
+      { id: "sq-1", type: "story-question", label: "Share a moment", required: true },
+    ];
+
+    const exported = serializeFormToCerneFile({
+      title: "Team Retro",
+      isTemplate: true,
+      questions: baseQuestions,
+      templateMeta: {
+        slug: "  team-retro  ",
+        version: " 2.0.0 ",
+        sourceUrl: "   ",
+        facilitationNotes: "  Run for 30 minutes.  ",
+        coAuthors: [
+          { name: "  Ada  ", organization: "  ", url: "https://example.com/ada" },
+          { name: "   ", organization: "Ignored Org" },
+        ],
+      },
+      designNotes: "  Focus on agency.  ",
+    });
+
+    expect(exported.type).toBe("cerne.template");
+    if (exported.type !== "cerne.template") return;
+    expect(exported.template.slug).toBe("team-retro");
+    expect(exported.template.version).toBe("2.0.0");
+    expect(exported.template.sourceUrl).toBeUndefined();
+    expect(exported.template.facilitationNotes).toBe("Run for 30 minutes.");
+    expect(exported.template.coAuthors).toEqual([{ name: "Ada", url: "https://example.com/ada" }]);
+    expect(exported.designNotes).toBe("Focus on agency.");
+
+    expect(() =>
+      serializeFormToCerneFile({
+        title: "Team Retro",
+        isTemplate: true,
+        questions: baseQuestions,
+        templateMeta: { slug: "Invalid Slug!", version: "1.0.0" },
+      })
+    ).toThrow();
+
+    expect(() =>
+      serializeFormToCerneFile({
+        title: "Team Retro",
+        isTemplate: true,
+        questions: baseQuestions,
+        templateMeta: { slug: "team-retro", version: "1.0.0", sourceUrl: "javascript:alert(1)" },
+      })
+    ).toThrow();
+  });
+
+  it("clears stored importMetadata when explicit templateMeta and empty designNotes are passed", () => {
+    const exported = serializeFormToCerneFile({
+      title: "Team Retro",
+      isTemplate: true,
+      questions: [{ id: "sq-1", type: "story-question", label: "Share a moment", required: true }],
+      importMetadata: {
+        derivedFromTemplate: "old-slug",
+        templateVersion: "0.9.0",
+        sourceUrl: "https://old.example.com",
+        facilitationNotes: "Old facilitation notes",
+        designNotes: "Old design notes",
+        coAuthors: [{ name: "Old Author" }],
+      },
+      templateMeta: {
+        slug: "clean-slug",
+        version: "1.0.0",
+        coAuthors: [],
+      },
+      designNotes: "",
+    });
+
+    expect(exported.type).toBe("cerne.template");
+    if (exported.type !== "cerne.template") return;
+    expect(exported.template.slug).toBe("clean-slug");
+    expect(exported.template.version).toBe("1.0.0");
+    expect(exported.template.sourceUrl).toBeUndefined();
+    expect(exported.template.facilitationNotes).toBeUndefined();
+    expect(exported.template.coAuthors).toEqual([]);
+    expect(exported.designNotes).toBeUndefined();
+  });
 });
