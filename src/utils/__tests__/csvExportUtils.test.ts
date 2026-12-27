@@ -203,4 +203,47 @@ describe('convertStoriesToCSV', () => {
       expect.objectContaining({ question_id: 999999999, value: 42 }),
     ]);
   });
+
+  it('keeps slider and triangle answers in their question_id columns when a story skips earlier questions', () => {
+    const csv = convertStoriesToCSV([
+      {
+        id: 'story-a',
+        date: '2026-06-01T00:00:00Z',
+        title: 'A',
+        text: 'Body A',
+        feeling: 'Calm',
+        sliderResponses: [
+          { question_id: 1, value: 10, left_label: 'L1', right_label: 'R1', question_text: 'S1' },
+          { question_id: 2, value: 90, left_label: 'L2', right_label: 'R2', question_text: 'S2' },
+        ],
+        triangleResponses: [
+          { question_id: 1, question_text: 'T1', top_label: 'T', bottom_left_label: 'BL', bottom_right_label: 'BR', x_position: 20, y_position: 40 },
+          { question_id: 2, question_text: 'T2', top_label: 'T', bottom_left_label: 'BL', bottom_right_label: 'BR', x_position: 70, y_position: 80 },
+        ],
+      },
+      {
+        id: 'story-b',
+        date: '2026-06-02T00:00:00Z',
+        title: 'B',
+        text: 'Body B',
+        feeling: 'Calm',
+        sliderResponses: [
+          { question_id: 2, value: 55, left_label: 'L2', right_label: 'R2', question_text: 'S2' },
+        ],
+        triangleResponses: [
+          { question_id: 2, question_text: 'T2', top_label: 'T', bottom_left_label: 'BL', bottom_right_label: 'BR', x_position: 65, y_position: 75 },
+        ],
+      },
+    ]);
+
+    const rows = parseCSVRows(csv);
+    const header = rows[0].map((c) => c.trim());
+    const idx = (name: string) => header.indexOf(name);
+    const rowB = rows[2];
+
+    expect(rowB[idx('Slider 1')]).toBe('');
+    expect(rowB[idx('Slider 2')]).toBe('55');
+    expect(rowB[idx('Triangle 1 X')]).toBe('');
+    expect(rowB[idx('Triangle 2 X')]).toBe('65');
+  });
 });

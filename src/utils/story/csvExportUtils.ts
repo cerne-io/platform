@@ -38,17 +38,31 @@ export const convertStoriesToCSV = (stories: Record<string, unknown>[]) => {
     text
   }));
 
-  // Compute dynamic slider/triangle column counts (min 3 for backward compatibility)
-  let sliderCount = 3;
-  let triangleCount = 3;
+  // Collect unique slider/triangle question IDs so missing answers stay in the right column
+  const sliderIdSet = new Set<number>();
+  const triangleIdSet = new Set<number>();
   for (const story of stories) {
     if (Array.isArray(story.sliderResponses)) {
-      sliderCount = Math.max(sliderCount, story.sliderResponses.length);
+      for (const r of story.sliderResponses) {
+        const qId = Number((r as Record<string, unknown>).question_id);
+        if (Number.isFinite(qId)) sliderIdSet.add(qId);
+      }
     }
     if (Array.isArray(story.triangleResponses)) {
-      triangleCount = Math.max(triangleCount, story.triangleResponses.length);
+      for (const r of story.triangleResponses) {
+        const qId = Number((r as Record<string, unknown>).question_id);
+        if (Number.isFinite(qId)) triangleIdSet.add(qId);
+      }
     }
   }
+  const sliderQuestionIds = Array.from(sliderIdSet).sort((a, b) => a - b);
+  const triangleQuestionIds = Array.from(triangleIdSet).sort((a, b) => a - b);
+  const sliderColIndex = new Map(sliderQuestionIds.map((id, idx) => [id, idx]));
+  const triangleColIndex = new Map(triangleQuestionIds.map((id, idx) => [id, idx]));
+
+  // Compute dynamic slider/triangle column counts (min 3 for backward compatibility)
+  const sliderCount = Math.max(3, sliderQuestionIds.length);
+  const triangleCount = Math.max(3, triangleQuestionIds.length);
 
   // Define CSV header with participant question columns and slider labels
   const csvHeader = [
@@ -118,17 +132,14 @@ export const convertStoriesToCSV = (stories: Record<string, unknown>[]) => {
     const sliderTexts: string[] = Array(sliderCount).fill("");
 
     if (story.sliderResponses && Array.isArray(story.sliderResponses) && story.sliderResponses.length > 0) {
-      const sortedResponses = [...story.sliderResponses].sort((a: unknown, b: unknown) => {
-        const aVal = (a as Record<string, unknown>).question_id as number;
-        const bVal = (b as Record<string, unknown>).question_id as number;
-        return aVal - bVal;
-      });
-
-      for (let i = 0; i < Math.min(sortedResponses.length, sliderCount); i++) {
-        sliderValues[i] = sortedResponses[i].value;
-        sliderLeftLabels[i] = sortedResponses[i].left_label || "";
-        sliderRightLabels[i] = sortedResponses[i].right_label || "";
-        sliderTexts[i] = sortedResponses[i].question_text || `Slider Question ${i + 1}`;
+      for (const raw of story.sliderResponses) {
+        const s = raw as Record<string, unknown>;
+        const colIdx = sliderColIndex.get(Number(s.question_id));
+        if (colIdx === undefined) continue;
+        sliderValues[colIdx] = s.value as number | null;
+        sliderLeftLabels[colIdx] = (s.left_label as string) || "";
+        sliderRightLabels[colIdx] = (s.right_label as string) || "";
+        sliderTexts[colIdx] = (s.question_text as string) || `Slider Question ${colIdx + 1}`;
       }
     }
 
@@ -146,26 +157,24 @@ export const convertStoriesToCSV = (stories: Record<string, unknown>[]) => {
     }));
 
     if (story.triangleResponses && Array.isArray(story.triangleResponses) && story.triangleResponses.length > 0) {
-      const sortedTriangles = [...story.triangleResponses].sort((a: unknown, b: unknown) => {
-        const aVal = (a as Record<string, unknown>).question_id as number;
-        const bVal = (b as Record<string, unknown>).question_id as number;
-        return aVal - bVal;
-      });
+      for (const raw of story.triangleResponses) {
+        const t = raw as Record<string, unknown>;
+        const colIdx = triangleColIndex.get(Number(t.question_id));
+        if (colIdx === undefined) continue;
+        const x = t.x_position as number | null;
+        const y = t.y_position as number | null;
+        triangleData[colIdx].question = (t.question_text as string) || `Triangle Question ${colIdx + 1}`;
+        triangleData[colIdx].topLabel = (t.top_label as string) || "";
+        triangleData[colIdx].bottomLeftLabel = (t.bottom_left_label as string) || "";
+        triangleData[colIdx].bottomRightLabel = (t.bottom_right_label as string) || "";
+        triangleData[colIdx].x = x;
+        triangleData[colIdx].y = y;
 
-      for (let i = 0; i < Math.min(sortedTriangles.length, triangleCount); i++) {
-        const t = sortedTriangles[i];
-        triangleData[i].question = t.question_text || `Triangle Question ${i + 1}`;
-        triangleData[i].topLabel = t.top_label || "";
-        triangleData[i].bottomLeftLabel = t.bottom_left_label || "";
-        triangleData[i].bottomRightLabel = t.bottom_right_label || "";
-        triangleData[i].x = t.x_position;
-        triangleData[i].y = t.y_position;
-
-        if (t.x_position !== null && t.y_position !== null) {
-          const barycentric = calculateBarycentric(t.x_position, t.y_position);
-          triangleData[i].topPct = barycentric.top;
-          triangleData[i].bottomLeftPct = barycentric.bottomLeft;
-          triangleData[i].bottomRightPct = barycentric.bottomRight;
+        if (x !== null && y !== null) {
+          const barycentric = calculateBarycentric(x, y);
+          triangleData[colIdx].topPct = barycentric.top;
+          triangleData[colIdx].bottomLeftPct = barycentric.bottomLeft;
+          triangleData[colIdx].bottomRightPct = barycentric.bottomRight;
         }
       }
     }

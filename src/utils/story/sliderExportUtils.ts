@@ -29,9 +29,16 @@ export const exportSliderSummaryCSV = (
             }
         }
 
-        if (xResp && yResp) {
-            const x = xResp.value ?? 0;
-            const y = yResp.value ?? 0;
+        if (
+            xResp &&
+            yResp &&
+            xResp.response_type !== "skipped" &&
+            yResp.response_type !== "skipped" &&
+            xResp.value != null &&
+            yResp.value != null
+        ) {
+            const x = xResp.value;
+            const y = yResp.value;
             count++;
             sumX += x;
             sumY += y;
@@ -112,7 +119,14 @@ export const exportSliderRawDataCSV = (
             }
         }
 
-        if (xResp && yResp) {
+        if (
+            xResp &&
+            yResp &&
+            xResp.response_type !== "skipped" &&
+            yResp.response_type !== "skipped" &&
+            xResp.value != null &&
+            yResp.value != null
+        ) {
             rows.push([
                 story.id,
                 story.date ? new Date(story.date).toISOString().split('T')[0] : "",

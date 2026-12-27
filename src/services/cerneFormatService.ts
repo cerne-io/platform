@@ -268,9 +268,8 @@ async function postImportRequest(payload: {
   projectDescription?: string;
   targetProjectId?: string;
 }): Promise<ImportApiResponse> {
-  const response = await fetch("/api/forms/import", {
+  const response = await apiFetch("/api/forms/import", {
     method: "POST",
-    credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });

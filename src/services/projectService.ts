@@ -14,7 +14,7 @@ export const fetchProjectById = async (
       )
       .eq("id", projectId)
       .limit(1)
-      .single();
+      .maybeSingle();
 
     if (error) {
       debugError("Error fetching project:", error);

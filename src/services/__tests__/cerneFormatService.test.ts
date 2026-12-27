@@ -22,7 +22,9 @@ vi.mock("@/hooks/queries/useFormAppearanceQuery", () => ({
 import {
   exportProjectAsCerne,
   fetchProjectImportMetadata,
+  importCerneAsNewProject,
 } from "../cerneFormatService";
+import { createLocalClient } from "@/lib/localClient";
 
 const templateProject: Project = {
   id: "tpl-1",
@@ -186,5 +188,38 @@ describe("cerneFormatService", () => {
     const templateMeta = await fetchProjectImportMetadata("tpl-1", true);
     expect(templateMeta).toEqual({ derivedFromTemplate: "tpl-saved", templateVersion: "2.0.0" });
     expect(queriedTables).toEqual(["template_activity_responses"]);
+  });
+
+  it("emits SIGNED_OUT via apiFetch when /api/forms/import returns 401", async () => {
+    const events: string[] = [];
+    const { data: { subscription } } = createLocalClient().auth.onAuthStateChange((event) => {
+      events.push(event);
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "Workspace locked" }), { status: 401 })
+      )
+    );
+
+    try {
+      await expect(
+        importCerneAsNewProject({
+          projectName: "Imported",
+          cerne: {
+            schemaVersion: "1.0.0",
+            type: "cerne.form",
+            metadata: { title: "Imported", language: "en", tags: [] },
+            prompt: { question: "What happened?", titleRequired: true },
+            signifiers: [],
+            demographics: [],
+          },
+        })
+      ).rejects.toThrow("Workspace locked");
+      expect(events).toContain("SIGNED_OUT");
+    } finally {
+      subscription.unsubscribe();
+      vi.unstubAllGlobals();
+    }
   });
 });

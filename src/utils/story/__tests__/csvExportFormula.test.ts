@@ -69,4 +69,40 @@ describe("CSV formula neutralization in slider and triangle exports", () => {
     Object.defineProperty(bigFile, "size", { value: 11 * 1024 * 1024 });
     await expect(parseCSVFile(bigFile)).rejects.toThrow(/maximum size/i);
   });
+
+  it("excludes skipped slider responses from summary stats and raw CSV export", () => {
+    const storiesWithSkipped: Story[] = [
+      {
+        id: "answered-1",
+        title: "Answered",
+        text: "Body",
+        date: "2026-01-01T00:00:00.000Z",
+        feeling: "calm",
+        sliderResponses: [
+          { id: "sr-a1", question_id: 1, question_text: "X", value: 80, response_type: "answered" },
+          { id: "sr-a2", question_id: 2, question_text: "Y", value: 60, response_type: "answered" },
+        ],
+      },
+      {
+        id: "skipped-1",
+        title: "Skipped",
+        text: "Body",
+        date: "2026-01-02T00:00:00.000Z",
+        feeling: "calm",
+        sliderResponses: [
+          { id: "sr-s1", question_id: 1, question_text: "X", value: null, response_type: "skipped" },
+          { id: "sr-s2", question_id: 2, question_text: "Y", value: null, response_type: "skipped" },
+        ],
+      },
+    ];
+
+    exportSliderSummaryCSV(storiesWithSkipped, 1, 2, "X", "Y");
+    expect(capturedCsv).toContain('1,"X",2,"Y",1,80.00,60.00,0.0000');
+
+    exportSliderRawDataCSV(storiesWithSkipped, 1, 2, "X", "Y");
+    const lines = capturedCsv.trim().split("\n");
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain("answered-1");
+    expect(capturedCsv).not.toContain("skipped-1");
+  });
 });
