@@ -11,7 +11,7 @@ import {
 } from "@/lib/localClient";
 import { sentimentService } from "@/services/sentimentService";
 import { setSignedOut } from "@/utils/auth/signedOutFlag";
-import { debugError } from "@/utils/debugLogger";
+import { clearDebugOptIn, debugError } from "@/utils/debugLogger";
 
 export interface AuthContextType {
   session: LocalSession | null;
@@ -88,6 +88,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       if (event === "SIGNED_OUT") {
+        clearDebugOptIn();
         sentimentService.clearMemoryCache();
         queryClient.clear();
         setSession(null);
@@ -138,6 +139,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { error: new Error(error.message) };
     }
 
+    clearDebugOptIn();
     sentimentService.clearMemoryCache();
     queryClient.clear();
     setSession(null);

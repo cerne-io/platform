@@ -42,6 +42,7 @@ describe('Logout flow and cache isolation', () => {
         },
       },
     });
+    localStorage.clear();
     vi.clearAllMocks();
     setSignedOut(false);
   });
@@ -94,6 +95,7 @@ describe('Logout flow and cache isolation', () => {
     await waitFor(() => expect(result.current.query.isFetching).toBe(true));
 
     // Make signOut fail initially
+    localStorage.setItem('cerne_debug_logs', 'true');
     vi.mocked(supabase.auth.signOut).mockResolvedValueOnce({ error: { message: 'Network error' } as LocalDbError });
     
     await act(async () => {
@@ -101,8 +103,9 @@ describe('Logout flow and cache isolation', () => {
       expect(res?.error).toBeDefined();
     });
 
-    // Cache should NOT be cleared if error
+    // Cache and debug opt-in flag should NOT be cleared if error
     expect(queryClient.getQueryData(['projects', '123'])).toBeDefined();
+    expect(localStorage.getItem('cerne_debug_logs')).toBe('true');
 
     // Make signOut succeed
     vi.mocked(supabase.auth.signOut).mockResolvedValueOnce({ error: null });
@@ -112,8 +115,9 @@ describe('Logout flow and cache isolation', () => {
       expect(res?.error).toBeNull();
     });
 
-    // Cache should be cleared on success
+    // Cache and debug opt-in flag should be cleared on success
     expect(queryClient.getQueryData(['projects', '123'])).toBeUndefined();
+    expect(localStorage.getItem('cerne_debug_logs')).toBeNull();
 
     // Observer reverted to state A (not error, not loading). 
     // Data is undefined because queryClient.clear() wiped it!
@@ -194,9 +198,11 @@ describe('Logout flow and cache isolation', () => {
       expect.objectContaining({ title: 'Workspace lock disabled' })
     );
 
+    localStorage.setItem('cerne_debug_logs', 'true');
     act(() => {
       authCallback?.('SIGNED_OUT', null);
     });
     expect(result.current.user).toBeNull();
+    expect(localStorage.getItem('cerne_debug_logs')).toBeNull();
   });
 });

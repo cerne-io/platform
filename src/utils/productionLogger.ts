@@ -1,97 +1,39 @@
 /**
- * Production-safe logging utilities
- * Only logs verbose statements in development, sanitizes sensitive data in production
+ * Production-safe logging utilities.
+ * Verbose logs mirror debugLogger; safeWarn/safeError always emit sanitized output outside dev.
  */
 
-const isDevelopment = Boolean(import.meta.env.DEV || import.meta.env.MODE === 'development');
+import { isDevelopmentEnv, sanitizeForLog } from "@/utils/logSanitizer";
 
-import { isDebugEnabled } from "@/utils/debugLogger";
-import { sanitizeForLog } from "@/utils/logSanitizer";
-
+export { debugLog as devLog, debugWarn as devWarn } from "@/utils/debugLogger";
 export { sanitizeForLog };
 
-/**
- * Log in development or in production for superadmin users
- */
-export const devLog = (...args: unknown[]): void => {
-  if (isDevelopment) {
-    console.log(...args);
-  } else if (isDebugEnabled()) {
-    console.log(...args.map(arg => sanitizeForLog(arg)));
-  }
-};
-
-/**
- * Log warnings in development or in production for superadmin users
- */
-export const devWarn = (...args: unknown[]): void => {
-  if (isDevelopment) {
-    console.warn(...args);
-  } else if (isDebugEnabled()) {
-    console.warn(...args.map(arg => sanitizeForLog(arg)));
-  }
-};
-
-/**
- * Log info in development or in production for superadmin users
- */
-export const devInfo = (...args: unknown[]): void => {
-  if (isDevelopment) {
-    console.info(...args);
-  } else if (isDebugEnabled()) {
-    console.info(...args.map(arg => sanitizeForLog(arg)));
-  }
-};
-
-/**
- * Safe warnings - always emitted but arguments sanitized in production
- */
+/** Safe warnings - always emitted, arguments sanitized outside development. */
 export const safeWarn = (...args: unknown[]): void => {
-  if (isDevelopment) {
+  if (isDevelopmentEnv()) {
     console.warn(...args);
   } else {
-    console.warn(...args.map(arg => sanitizeForLog(arg)));
+    console.warn(...args.map((arg) => sanitizeForLog(arg)));
   }
 };
 
-/**
- * Log errors - always allowed but sanitized in production
- */
+/** Safe errors - always emitted, message and error sanitized outside development. */
 export const safeError = (message: string, error?: unknown): void => {
-  if (isDevelopment) {
+  if (isDevelopmentEnv()) {
     if (error !== undefined) {
       console.error(message, error);
     } else {
       console.error(message);
     }
-  } else {
-    // In production, log message and sanitized error summary (no stacks/credentials)
-    if (error instanceof Error) {
-      console.error(message, error.message);
-    } else if (error !== undefined) {
-      console.error(message, sanitizeForLog(error));
-    } else {
-      console.error(message);
-    }
+    return;
   }
-};
 
-/**
- * Create a contextual logger that prefixes all logs with a context name
- */
-export const createContextLogger = (context: string) => {
-  const prefixArgs = (args: unknown[]): unknown[] => {
-    if (args.length === 0) return [`[${context}]`];
-    if (typeof args[0] === 'string') {
-      return [`[${context}] ${args[0]}`, ...args.slice(1)];
-    }
-    return [`[${context}]`, ...args];
-  };
-
-  return {
-    log: (...args: unknown[]) => devLog(...prefixArgs(args)),
-    info: (...args: unknown[]) => devInfo(...prefixArgs(args)),
-    warn: (...args: unknown[]) => safeWarn(...prefixArgs(args)),
-    error: (message: string, error?: unknown) => safeError(`[${context}] ${message}`, error)
-  };
+  const safeMessage = String(sanitizeForLog(message));
+  if (error instanceof Error) {
+    console.error(safeMessage, String(sanitizeForLog(error.message)));
+  } else if (error !== undefined) {
+    console.error(safeMessage, sanitizeForLog(error));
+  } else {
+    console.error(safeMessage);
+  }
 };

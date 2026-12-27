@@ -147,6 +147,27 @@ Requirements: Node.js 22+ and npm.
    (`NODE_ENV !== production`), the dev workspace unlocks automatically; set
    `ADMIN_PASSWORD` in `.env` to test the unlock screen locally.
 
+### Browser Debug Logs (Production)
+
+Production builds keep verbose browser debug logs off by default (only
+critical sanitized errors and warnings are emitted). To temporarily enable
+verbose logs in an unlocked workspace, run in the browser DevTools Console:
+
+```js
+localStorage.setItem("cerne_debug_logs", "true");
+```
+
+To disable them again:
+
+```js
+localStorage.removeItem("cerne_debug_logs");
+```
+
+The flag is cleared automatically when you click **Lock Workspace**, sensitive
+fields and tokens remain redacted in production, and debug logs are always
+disabled on public routes (`/submit-story/*`, `/interview/*`,
+`/public-dashboard/*`).
+
 For Electron desktop wrapper development, local packaging, and release
 guidelines, see [CONTRIBUTING.md](CONTRIBUTING.md).
 

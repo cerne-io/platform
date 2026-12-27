@@ -4,7 +4,14 @@
  * to prevent leaking into browser consoles or monitoring streams.
  */
 
-const isDevelopment = Boolean(import.meta.env?.DEV || import.meta.env?.MODE === 'development');
+export const isDevelopmentEnv = (): boolean => {
+  const mode = import.meta.env?.MODE;
+  if (mode) return mode === "development";
+  return import.meta.env?.DEV === true;
+};
+
+const INLINE_BEARER_REGEX = /Bearer\s+[A-Za-z0-9._~+/=-]+/gi;
+const INLINE_JWT_REGEX = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g;
 
 const SENSITIVE_KEYS = new Set([
   'token',
@@ -31,19 +38,20 @@ export const sanitizeForLog = (data: unknown, depth = 0): unknown => {
   if (data === null || data === undefined) return data;
 
   if (typeof data === 'string') {
-    // Redact bearer tokens or JWT strings
-    if (data.startsWith('Bearer ') || /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(data)) {
+    if (data.startsWith('Bearer ')) {
       return '[REDACTED_TOKEN]';
     }
-    return data;
+    return data
+      .replace(INLINE_BEARER_REGEX, '[REDACTED_TOKEN]')
+      .replace(INLINE_JWT_REGEX, '[REDACTED_TOKEN]');
   }
 
   if (typeof data !== 'object') return data;
 
   if (data instanceof Error) {
-    return isDevelopment
+    return isDevelopmentEnv()
       ? { name: data.name, message: data.message, stack: data.stack }
-      : { name: data.name, message: data.message };
+      : { name: data.name, message: String(sanitizeForLog(data.message)) };
   }
 
   if (data instanceof Date) {
