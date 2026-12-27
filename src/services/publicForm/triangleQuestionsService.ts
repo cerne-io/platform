@@ -182,7 +182,7 @@ export const getTriangleQuestions = async (
     if (!canonicalResult.error && canonicalResult.data?.ar_response) {
       debugLog("Found triangle questions in canonical location");
       const questions = extractTriangleQuestions(canonicalResult.data.ar_response);
-      if (questions && questions.length > 0) {
+      if (questions !== null) {
         debugLog(`Found ${questions.length} triangle questions in canonical location`);
         return patchQuestions(questions);
       }
@@ -191,7 +191,7 @@ export const getTriangleQuestions = async (
     if (!publicFormResult.error && publicFormResult.data?.ar_response) {
       debugLog("Found triangle questions in public form location");
       const questions = extractTriangleQuestions(publicFormResult.data.ar_response);
-      if (questions && questions.length > 0) {
+      if (questions !== null) {
         debugLog(`Found ${questions.length} triangle questions in public form location`);
         return patchQuestions(questions);
       }

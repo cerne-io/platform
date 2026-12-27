@@ -52,6 +52,7 @@ const sentimentRequestSchema = z.object({
   emotions: z.array(z.string().trim().min(1).max(200)).max(50),
   projectId: z.string().uuid().optional(),
   dashboardToken: z.string().min(1).optional(),
+  allowLlm: z.boolean().optional().default(false),
 });
 
 const interviewerRequestSchema = z.object({
@@ -226,8 +227,9 @@ async function runBatchSentiment(
   db: PGlite,
   tokenEncryptionKey: Buffer,
   emotions: string[],
-  signal?: AbortSignal
+  options: { allowLlm?: boolean; signal?: AbortSignal } = {}
 ): Promise<Array<{ emotion: string; sentiment: "positive" | "negative" | "neutral" }>> {
+  const { allowLlm = false, signal } = options;
   const uniqueEmotions = Array.from(new Set(emotions.map((e) => e.trim()).filter(Boolean)));
   if (uniqueEmotions.length === 0) return [];
 
@@ -256,7 +258,7 @@ async function runBatchSentiment(
     }
   }
 
-  if (uncached.length > 0) {
+  if (allowLlm && uncached.length > 0) {
     const cfg = await resolveLlmConfig(db, tokenEncryptionKey);
     const completion = await callChatCompletions({
       baseUrl: cfg.baseUrl,
@@ -553,7 +555,10 @@ export function createAiRoutes(deps: AiRoutesDeps): Hono {
         db,
         tokenEncryptionKey,
         scopedEmotions,
-        c.req.raw.signal
+        {
+          allowLlm: adminPassed && parsed.data.allowLlm,
+          signal: c.req.raw.signal,
+        }
       );
       return c.json({ results });
     } catch (err) {

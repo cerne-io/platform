@@ -31,40 +31,42 @@ export async function resolveAppKeys(
   sessionSecretEnv: string | undefined = process.env.SESSION_SECRET
 ): Promise<AppKeys> {
   const trimmedEnv = sessionSecretEnv?.trim();
-  let masterSecret: Buffer;
+  const envMasterSecret = trimmedEnv
+    ? createHash("sha256").update(trimmedEnv, "utf8").digest()
+    : null;
 
-  if (trimmedEnv) {
-    masterSecret = createHash("sha256").update(trimmedEnv, "utf8").digest();
-  } else {
-    const existing = await db.query<{ value: unknown }>(
+  // Keep encryption key tied to the persisted DB secret so rotating SESSION_SECRET never breaks saved secrets
+  const existing = await db.query<{ value: unknown }>(
+    `SELECT value FROM public.workspace_settings WHERE key = $1 LIMIT 1`,
+    [SYSTEM_SECRET_KEY]
+  );
+  let hexSecret =
+    typeof existing.rows[0]?.value === "string" ? existing.rows[0].value : null;
+
+  if (!hexSecret || !/^[0-9a-f]{64}$/i.test(hexSecret)) {
+    const candidate = envMasterSecret
+      ? envMasterSecret.toString("hex")
+      : randomBytes(32).toString("hex");
+    await db.query(
+      `INSERT INTO public.workspace_settings (key, value)
+       VALUES ($1, $2::jsonb)
+       ON CONFLICT (key) DO NOTHING`,
+      [SYSTEM_SECRET_KEY, JSON.stringify(candidate)]
+    );
+    const reread = await db.query<{ value: unknown }>(
       `SELECT value FROM public.workspace_settings WHERE key = $1 LIMIT 1`,
       [SYSTEM_SECRET_KEY]
     );
-    let hexSecret =
-      typeof existing.rows[0]?.value === "string" ? existing.rows[0].value : null;
-
-    if (!hexSecret || !/^[0-9a-f]{64}$/i.test(hexSecret)) {
-      const candidate = randomBytes(32).toString("hex");
-      await db.query(
-        `INSERT INTO public.workspace_settings (key, value)
-         VALUES ($1, $2::jsonb)
-         ON CONFLICT (key) DO NOTHING`,
-        [SYSTEM_SECRET_KEY, JSON.stringify(candidate)]
-      );
-      const reread = await db.query<{ value: unknown }>(
-        `SELECT value FROM public.workspace_settings WHERE key = $1 LIMIT 1`,
-        [SYSTEM_SECRET_KEY]
-      );
-      hexSecret =
-        typeof reread.rows[0]?.value === "string" ? reread.rows[0].value : candidate;
-    }
-
-    masterSecret = Buffer.from(hexSecret, "hex");
+    hexSecret =
+      typeof reread.rows[0]?.value === "string" ? reread.rows[0].value : candidate;
   }
 
+  const dbMasterSecret = Buffer.from(hexSecret, "hex");
+  const sessionMasterSecret = envMasterSecret ?? dbMasterSecret;
+
   return {
-    sessionKey: deriveSubkey(masterSecret, "cerne-admin-session-v1"),
-    tokenEncryptionKey: deriveSubkey(masterSecret, "cerne-dashboard-token-v1"),
+    sessionKey: deriveSubkey(sessionMasterSecret, "cerne-admin-session-v1"),
+    tokenEncryptionKey: deriveSubkey(dbMasterSecret, "cerne-dashboard-token-v1"),
   };
 }
 

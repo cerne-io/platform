@@ -6,7 +6,7 @@ import { STORAGE_KEYS } from "@/services/constants/storageKeys";
 
 const getTriangleQuestionsFromSupabase = async (
   projectId: string
-): Promise<TriangleQuestion[]> => {
+): Promise<TriangleQuestion[] | null> => {
   const response = await fetchActivityResponse<Record<string, unknown> | null>(
     projectId,
     "design",
@@ -15,11 +15,11 @@ const getTriangleQuestionsFromSupabase = async (
     null
   );
 
-  if (response && Array.isArray(response.triangleQuestions) && response.triangleQuestions.length > 0) {
+  if (response && Array.isArray(response.triangleQuestions)) {
     return response.triangleQuestions as TriangleQuestion[];
   }
 
-  return [];
+  return null;
 };
 
 
@@ -50,10 +50,14 @@ export const getTriangleQuestionsWithSync = async (
         projectId
       );
 
-      if (supabaseQuestions && supabaseQuestions.length > 0) {
+      if (supabaseQuestions !== null) {
+        const storageKey = STORAGE_KEYS.TRIANGLE_QUESTIONS(projectId);
+        if (supabaseQuestions.length === 0) {
+          localStorage.removeItem(storageKey);
+          return [];
+        }
         const patchedQuestions = patchQuestions(supabaseQuestions);
         // Cache in localStorage
-        const storageKey = STORAGE_KEYS.TRIANGLE_QUESTIONS(projectId);
         localStorage.setItem(storageKey, JSON.stringify(patchedQuestions));
         return patchedQuestions;
       }

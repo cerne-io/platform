@@ -678,10 +678,6 @@ BEGIN
        AND ar.ar_step_id = 'questions'
        AND ar.ar_activity_id = 'question-type')
       OR
-      (ar.ar_phase_id = 'design'
-       AND ar.ar_step_id = 'form-builder'
-       AND ar.ar_activity_id = 'form-builder-questions')
-      OR
       (ar.ar_step_id = 'form-appearance'
        AND ar.ar_activity_id IN ('form-appearance-editor', 'form-languages'))
     );
@@ -1100,10 +1096,6 @@ BEGIN
       (ar.ar_phase_id = 'design'
        AND ar.ar_step_id = 'questions'
        AND ar.ar_activity_id = 'question-type')
-      OR
-      (ar.ar_phase_id = 'design'
-       AND ar.ar_step_id = 'form-builder'
-       AND ar.ar_activity_id = 'form-builder-questions')
       OR
       (ar.ar_step_id = 'form-appearance'
        AND ar.ar_activity_id IN ('form-appearance-editor', 'form-languages'))

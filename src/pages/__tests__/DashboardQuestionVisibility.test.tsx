@@ -10,6 +10,8 @@ import { useFormDataQuery } from '@/hooks/queries/useFormDataQuery';
 import { Story, TriangleResponse, SliderResponse } from '@/types/story';
 import { Project } from '@/types/project';
 import { FormDataState } from '@/types/formTypes';
+import { sentimentService } from '@/services/sentimentService';
+import * as toastModule from '@/hooks/toast';
 
 // Polyfill ResizeObserver
 global.ResizeObserver = class {
@@ -452,5 +454,62 @@ describe('Dashboard Question Section Visibility', () => {
 
     expect(screen.getByText('No Stories Collected Yet')).toBeInTheDocument();
     expect(screen.queryByTestId('stats-section')).not.toBeInTheDocument();
+  });
+
+  it('groups ungrouped feelings on click and reports errors when AI returns no results', async () => {
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+    const toastSpy = vi.spyOn(toastModule, 'toast');
+    const batchSpy = vi
+      .spyOn(sentimentService, 'getBatchSentiments')
+      .mockResolvedValueOnce(new Map([['wistful', 'neutral']]))
+      .mockResolvedValueOnce(new Map());
+
+    vi.mocked(useStoriesQuery).mockReturnValue({
+      data: [createMockStory({ feeling: 'wistful', feelingSentiment: undefined })],
+      isLoading: false,
+      refetch: vi.fn(),
+      error: null,
+    } as unknown as ReturnType<typeof useStoriesQuery>);
+
+    vi.mocked(useFormDataQuery).mockReturnValue({
+      data: undefined,
+      isLoading: false,
+    } as unknown as UseQueryResult<FormDataState>);
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <Dashboard />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    const groupButton = screen.getByRole('button', { name: /group feelings with ai \(1\)/i });
+    fireEvent.click(groupButton);
+
+    await waitFor(() => {
+      expect(batchSpy).toHaveBeenNthCalledWith(1, ['wistful'], {
+        projectId: mockActiveProject.id,
+        allowLlm: true,
+      });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['sentimentEnrichment'] });
+      expect(toastSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ variant: 'success', description: 'Grouped 1 feeling with AI' })
+      );
+    });
+
+    toastSpy.mockClear();
+    invalidateSpy.mockClear();
+
+    fireEvent.click(groupButton);
+
+    await waitFor(() => {
+      expect(batchSpy).toHaveBeenNthCalledWith(2, ['wistful'], {
+        projectId: mockActiveProject.id,
+        allowLlm: true,
+      });
+      expect(invalidateSpy).not.toHaveBeenCalled();
+      expect(toastSpy).not.toHaveBeenCalledWith(expect.objectContaining({ variant: 'success' }));
+    });
   });
 });

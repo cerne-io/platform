@@ -6,6 +6,7 @@ import PageContentErrorBoundary from "@/components/layout/PageContentErrorBounda
 import { useProject } from "@/contexts/ProjectContext";
 import { useStoriesQuery } from "@/hooks/queries/useStoriesQuery";
 import { useFormDataQuery } from "@/hooks/queries/useFormDataQuery";
+import { sentimentService } from "@/services/sentimentService";
 import StatsSection from "@/components/dashboard/StatsSection";
 import ShareDashboardSection from "@/components/dashboard/ShareDashboardSection";
 import { ErrorDisplay } from "@/components/ui/error-display";
@@ -124,6 +125,7 @@ const Dashboard = () => {
 
   // Track dashboard loading state
   const [isDashboardLoading, setIsDashboardLoading] = useState(false);
+  const [isClassifyingFeelings, setIsClassifyingFeelings] = useState(false);
 
   // Track data recency for subtle live status
   const queryClient = useQueryClient();
@@ -210,6 +212,41 @@ const Dashboard = () => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeProject, currentStories.length, isLoading, loadError]);
+
+  const ungroupedEmotions = useMemo(() => {
+    const set = new Set<string>();
+    for (const s of currentStories) {
+      const feeling = s.feeling?.trim();
+      if (!s.feelingSentiment && feeling && feeling !== "unspecified") {
+        set.add(feeling);
+      }
+    }
+    return Array.from(set).sort();
+  }, [currentStories]);
+
+  const handleClassifyFeelings = async () => {
+    if (!activeProject?.id || ungroupedEmotions.length === 0) return;
+    setIsClassifyingFeelings(true);
+    try {
+      const results = await sentimentService.getBatchSentiments(ungroupedEmotions, {
+        projectId: activeProject.id,
+        allowLlm: true,
+      });
+      if (results.size === 0) {
+        showError(
+          new Error("No feelings could be grouped. Check your LLM provider settings or try again."),
+          "Could not group feelings"
+        );
+        return;
+      }
+      await queryClient.invalidateQueries({ queryKey: ['sentimentEnrichment'] });
+      showSuccess(`Grouped ${results.size} ${results.size === 1 ? "feeling" : "feelings"} with AI`);
+    } catch (error) {
+      showError(error, "Failed to group feelings with AI");
+    } finally {
+      setIsClassifyingFeelings(false);
+    }
+  };
 
   // Handle manual refresh with feedback
   const handleManualRefresh = async () => {
@@ -378,6 +415,22 @@ const Dashboard = () => {
                   </TooltipContent>
                 </Tooltip>
               </TooltipProvider>
+              {ungroupedEmotions.length > 0 && (
+                <Button
+                  onClick={() => void handleClassifyFeelings()}
+                  variant="outline"
+                  size="sm"
+                  disabled={isClassifyingFeelings}
+                  className="h-9 px-3 text-xs rounded-lg flex items-center gap-1.5 border-border/80"
+                >
+                  {isClassifyingFeelings ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5" />
+                  )}
+                  Group feelings with AI ({ungroupedEmotions.length})
+                </Button>
+              )}
               <SavedComparisonsDrawer />
             </div>
           </div>

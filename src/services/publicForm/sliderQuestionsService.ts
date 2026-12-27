@@ -217,7 +217,7 @@ export const getSliderQuestions = async (projectId: string, isTemplateProject: b
     if (!canonicalResult.error && canonicalResult.data?.ar_response) {
       debugLog("Found slider questions in canonical location");
       const questions = extractSliderQuestions(canonicalResult.data.ar_response);
-      if (questions && questions.length > 0) {
+      if (questions !== null) {
         debugLog(`Found ${questions.length} slider questions in canonical location`);
         return questions;
       }
@@ -226,7 +226,7 @@ export const getSliderQuestions = async (projectId: string, isTemplateProject: b
     if (!publicFormResult.error && publicFormResult.data?.ar_response) {
       debugLog("Found slider questions in public form location");
       const questions = extractSliderQuestions(publicFormResult.data.ar_response);
-      if (questions && questions.length > 0) {
+      if (questions !== null) {
         debugLog(`Found ${questions.length} slider questions in public form location`);
         return questions;
       }

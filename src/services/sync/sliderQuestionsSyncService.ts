@@ -13,17 +13,16 @@ import { STORAGE_KEYS } from "@/services/constants/storageKeys";
 
 const fetchFromSupabase = async (
   projectId: string,
-  localQuestions: SliderQuestion[],
   isTemplateProject: boolean = false
-): Promise<SliderQuestion[]> => {
+): Promise<SliderQuestion[] | null> => {
   if (!projectId) {
-    return localQuestions.map(cleanSliderQuestion);
+    return null;
   }
 
   try {
     const authenticated = await isAuthenticated();
     if (!authenticated) {
-      return localQuestions.map(cleanSliderQuestion);
+      return null;
     }
 
     const migratedQuestions = await migrateSliderQuestions(projectId);
@@ -41,21 +40,21 @@ const fetchFromSupabase = async (
       isTemplateProject
     );
 
-    if (canonicalResponse && Array.isArray(canonicalResponse) && canonicalResponse.length > 0) {
+    if (Array.isArray(canonicalResponse)) {
       return (canonicalResponse as SliderQuestion[]).map(cleanSliderQuestion);
     }
 
     if (canonicalResponse && typeof canonicalResponse === 'object' && canonicalResponse !== null) {
       const responseObj = canonicalResponse as Record<string, unknown>;
-      if (Array.isArray(responseObj.sliderQuestions) && responseObj.sliderQuestions.length > 0) {
+      if (Array.isArray(responseObj.sliderQuestions)) {
         return (responseObj.sliderQuestions as SliderQuestion[]).map(cleanSliderQuestion);
       }
     }
 
-    return localQuestions.map(cleanSliderQuestion);
+    return null;
   } catch (error) {
     debugLog("Error in fetchFromSupabase (slider):", error);
-    return localQuestions.map(cleanSliderQuestion);
+    return null;
   }
 };
 
@@ -145,10 +144,16 @@ export const getSliderQuestionsWithSync = async (
     }
 
     // Always prioritize Supabase data for consistent experience, especially for public links
-    const supabaseQuestions = await fetchFromSupabase(projectId, localQuestions, isTemplateProject);
+    const supabaseQuestions = await fetchFromSupabase(projectId, isTemplateProject);
 
-    // If Supabase returned valid questions, use those
-    if (supabaseQuestions && Array.isArray(supabaseQuestions) && supabaseQuestions.length > 0) {
+    // An explicit DB array (including []) is authoritative over stale localStorage
+    if (supabaseQuestions !== null) {
+      if (supabaseQuestions.length === 0) {
+        localStorage.removeItem(STORAGE_KEYS.SLIDER_THEMES(projectId));
+        localStorage.removeItem(STORAGE_KEYS.SLIDER_THEMES_SAVED(projectId));
+        return [];
+      }
+
       debugLog("Found slider questions in Supabase:", supabaseQuestions);
 
       // Already cleaned in the sync function, but clean again to be sure

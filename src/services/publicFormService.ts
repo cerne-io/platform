@@ -53,11 +53,17 @@ export const parseFormConfigRows = async (
 ): Promise<PublicFormData | null> => {
   const { safeParseStoryQuestion } = await import("@/utils/formLocalization");
 
+  const byNewest = (a: ActivityResponseRow, b: ActivityResponseRow): number => {
+    const aTime = a.updated_at || a.created_at;
+    const bTime = b.updated_at || b.created_at;
+    return bTime > aTime ? 1 : bTime < aTime ? -1 : 0;
+  };
+
   // Helper: find the most recent row for a given activity_id
   const latestRow = (activityId: string): ActivityResponseRow | undefined =>
     rows
       .filter((r) => r.ar_activity_id === activityId)
-      .sort((a, b) => (b.created_at > a.created_at ? 1 : -1))[0];
+      .sort(byNewest)[0];
 
   // ── Story question ────────────────────────────────────────────────────────
   const storyRow =
@@ -73,10 +79,10 @@ export const parseFormConfigRows = async (
   const sliderRows = rows.filter((r) => r.ar_activity_id === "slider-questions");
   const sliderRowPublicForm = sliderRows
     .filter((r) => r.ar_phase_id === "collection" && r.ar_step_id === "public-form")
-    .sort((a, b) => (b.created_at > a.created_at ? 1 : -1))[0];
+    .sort(byNewest)[0];
   const sliderRowCanonical = sliderRows
     .filter((r) => r.ar_phase_id === "collection" && r.ar_step_id === "questions")
-    .sort((a, b) => (b.created_at > a.created_at ? 1 : -1))[0];
+    .sort(byNewest)[0];
 
   const sliderQuestions =
     (sliderRowPublicForm && extract(sliderRowPublicForm.ar_response)) ||
@@ -87,10 +93,10 @@ export const parseFormConfigRows = async (
   const triangleRows = rows.filter((r) => r.ar_activity_id === "triangle-questions");
   const triangleRowPublicForm = triangleRows
     .filter((r) => r.ar_phase_id === "collection" && r.ar_step_id === "public-form")
-    .sort((a, b) => (b.created_at > a.created_at ? 1 : -1))[0];
+    .sort(byNewest)[0];
   const triangleRowCanonical = triangleRows
     .filter((r) => r.ar_phase_id === "collection" && r.ar_step_id === "questions")
-    .sort((a, b) => (b.created_at > a.created_at ? 1 : -1))[0];
+    .sort(byNewest)[0];
 
   const rawTriangleQuestions =
     (triangleRowPublicForm && extractTriangleQuestions(triangleRowPublicForm.ar_response)) ||
@@ -103,8 +109,11 @@ export const parseFormConfigRows = async (
 
   // ── Participant questions ─────────────────────────────────────────────────
   const participantRows = rows.filter((r) => r.ar_activity_id === "participant-questions");
-  const participantRow = participantRows
-    .sort((a, b) => (b.created_at > a.created_at ? 1 : -1))[0];
+  const participantRow =
+    participantRows
+      .filter((r) => r.ar_phase_id === "collection" && r.ar_step_id === "public-form")
+      .sort(byNewest)[0] ??
+    participantRows.sort(byNewest)[0];
   const participantQuestions = participantRow
     ? (extractParticipantQuestions(participantRow.ar_response) ?? [])
     : [];
@@ -134,7 +143,12 @@ export const parseFormConfigRows = async (
       ? (languagesRow.ar_response as unknown as ProjectLanguages)
       : undefined;
 
-  const builderRow = rows.find((r) => r.ar_activity_id === "form-builder-questions");
+  const builderRows = rows.filter((r) => r.ar_activity_id === "form-builder-questions");
+  const builderRow =
+    builderRows
+      .filter((r) => r.ar_phase_id === "collection" && r.ar_step_id === "public-form")
+      .sort(byNewest)[0] ??
+    builderRows.sort(byNewest)[0];
   const rawBuilder = builderRow?.ar_response;
   const formBuilderQuestions = Array.isArray(rawBuilder)
     ? (rawBuilder as unknown as import("@/components/design/form-builder/types").CerneBuilderQuestion[])
@@ -149,7 +163,7 @@ export const parseFormConfigRows = async (
 
   const appearanceRow = rows
     .filter((r) => r.ar_step_id === "form-appearance" && r.ar_activity_id === "form-appearance-editor")
-    .sort((a, b) => (b.created_at > a.created_at ? 1 : -1))[0];
+    .sort(byNewest)[0];
   const appearanceObj =
     appearanceRow?.ar_response && typeof appearanceRow.ar_response === "object"
       ? (appearanceRow.ar_response as Record<string, unknown>)

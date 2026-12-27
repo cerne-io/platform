@@ -155,11 +155,17 @@ async function writeFormActivities(
   await upsertActivity(tx, projectId, "design", "questions", "slider-questions", {
     sliderQuestions: derived.sliderQuestions,
   });
+  await upsertActivity(tx, projectId, "collection", "questions", "slider-questions", {
+    sliderQuestions: derived.sliderQuestions,
+  });
   await upsertActivity(tx, projectId, "collection", "public-form", "slider-questions", {
     sliderQuestions: derived.sliderQuestions,
   });
 
   await upsertActivity(tx, projectId, "design", "questions", "triangle-questions", {
+    triangleQuestions: derived.triangleQuestions,
+  });
+  await upsertActivity(tx, projectId, "collection", "questions", "triangle-questions", {
     triangleQuestions: derived.triangleQuestions,
   });
   await upsertActivity(tx, projectId, "collection", "public-form", "triangle-questions", {

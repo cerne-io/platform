@@ -10,6 +10,7 @@ export interface BatchSentimentOptions {
   accessScope?: 'authenticated' | 'public';
   scopeIdentity?: string;
   dashboardToken?: string;
+  allowLlm?: boolean;
   signal?: AbortSignal;
 }
 
@@ -146,6 +147,7 @@ class SentimentService {
         emotions,
         projectId: opts.projectId,
         dashboardToken: opts.dashboardToken,
+        ...(opts.allowLlm ? { allowLlm: true } : {}),
       },
       {
         signal: opts.signal,

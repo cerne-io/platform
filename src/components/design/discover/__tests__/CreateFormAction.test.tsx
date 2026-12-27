@@ -151,11 +151,18 @@ describe('CreateFormAction', () => {
       expect(screen.getByText('Form Created')).toBeInTheDocument();
     });
 
-    // Check saveActivityResponse for form-builder-questions
+    // Check saveActivityResponse for form-builder-questions (draft and published)
     expect(saveActivityResponse).toHaveBeenCalledWith(
       'test-project-123',
       'design',
       'form-builder',
+      'form-builder-questions',
+      expect.any(Array)
+    );
+    expect(saveActivityResponse).toHaveBeenCalledWith(
+      'test-project-123',
+      'collection',
+      'public-form',
       'form-builder-questions',
       expect.any(Array)
     );

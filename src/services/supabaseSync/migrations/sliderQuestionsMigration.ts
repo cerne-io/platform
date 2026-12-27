@@ -89,7 +89,10 @@ export const migrateSliderQuestions = async (projectId: string): Promise<SliderQ
       'sliderQuestions'
     );
 
-    if (canonicalData && Array.isArray(canonicalData) && canonicalData.length > 0) {
+    if (Array.isArray(canonicalData)) {
+      if (canonicalData.length === 0) {
+        return [];
+      }
       debugLog("Data already exists in canonical location");
 
       // SELF-HEALING: Verify that the public mirror also exists and is valid

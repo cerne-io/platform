@@ -1024,5 +1024,78 @@ describe("Phase 3 Hono Server & DB/RPC Adapter", () => {
     );
     expect(rolledBack.rows).toHaveLength(0);
   });
+
+  it("keeps encrypted dashboard tokens and LLM key readable when SESSION_SECRET is added or rotated", async () => {
+    for (const initialSecret of [undefined, "initial-secret"]) {
+      const { db, app, seededProjectId } = await setup({
+        adminPassword: "secret",
+        sessionSecret: initialSecret,
+      });
+
+      const login1 = await app.request("/api/auth/unlock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: "secret" }),
+      });
+      const cookie1 = extractCookiePair(login1.headers.get("set-cookie"));
+
+      const shareToken = `share-after-rotate-${initialSecret ?? "none"}`;
+      const createRes = await app.request("/api/rpc/create_dashboard_token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cookie1 },
+        body: JSON.stringify({ p_project_id: seededProjectId, p_token: shareToken }),
+      });
+      expect(createRes.status).toBe(200);
+
+      const saveLlmRes = await app.request("/api/settings/llm", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Cookie: cookie1 },
+        body: JSON.stringify({
+          baseUrl: "https://api.openai.com/v1",
+          model: "gpt-4o-mini",
+          apiKey: "sk-test-rotate-1234",
+        }),
+      });
+      expect(saveLlmRes.status).toBe(200);
+
+      // Recreate app with a new SESSION_SECRET against the same DB
+      const rotatedApp = await createApp(db, {
+        isProduction: false,
+        adminPassword: "secret",
+        sessionSecret: "rotated-secret",
+      });
+
+      // Old session cookie is invalidated
+      const staleRes = await rotatedApp.request("/api/settings/llm", {
+        headers: { Cookie: cookie1 },
+      });
+      expect(staleRes.status).toBe(401);
+
+      const login2 = await rotatedApp.request("/api/auth/unlock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: "secret" }),
+      });
+      const cookie2 = extractCookiePair(login2.headers.get("set-cookie"));
+
+      const tokensRes = await rotatedApp.request("/api/rpc/get_project_dashboard_tokens", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cookie2 },
+        body: JSON.stringify({ p_project_id: seededProjectId }),
+      });
+      expect(tokensRes.status).toBe(200);
+      const tokensJson = (await tokensRes.json()) as { data: Array<{ token: string | null }> };
+      expect(tokensJson.data[0]?.token).toBe(shareToken);
+
+      const llmRes = await rotatedApp.request("/api/settings/llm", {
+        headers: { Cookie: cookie2 },
+      });
+      expect(llmRes.status).toBe(200);
+      const llmJson = (await llmRes.json()) as { hasApiKey: boolean; keySource: string; maskedApiKey: string };
+      expect(llmJson.hasApiKey).toBe(true);
+      expect(llmJson.keySource).toBe("database");
+      expect(llmJson.maskedApiKey).toBe("sk-t••••1234");
+    }
+  });
 });
 

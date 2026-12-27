@@ -341,14 +341,46 @@ describe("Phase 5 AI Backend & Workspace Settings", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    // Public visitor without admin cookie uses valid dashboardToken; arbitrary emotions not in project are ignored
-    const sentRes = await app.request("/api/ai/sentiment", {
+    // Public visitor with valid dashboardToken only receives cached rows and never triggers LLM, even with allowLlm: true
+    const pubSentRes = await app.request("/api/ai/sentiment", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         emotions: ["Hopeful", "Tense", "tense", "ArbitraryOffProjectEmotion"],
         projectId: seededProjectId,
         dashboardToken: shareToken,
+        allowLlm: true,
+      }),
+    });
+    expect(pubSentRes.status).toBe(200);
+    expect(await pubSentRes.json()).toEqual({
+      results: [{ emotion: "Hopeful", sentiment: "positive" }],
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Admin without allowLlm is also cache-only
+    const adminCacheOnlyRes = await app.request("/api/ai/sentiment", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({
+        emotions: ["Hopeful", "Tense"],
+        projectId: seededProjectId,
+      }),
+    });
+    expect(adminCacheOnlyRes.status).toBe(200);
+    expect(await adminCacheOnlyRes.json()).toEqual({
+      results: [{ emotion: "Hopeful", sentiment: "positive" }],
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Explicit admin request with allowLlm: true sends only uncached 'Tense' once to LLM
+    const sentRes = await app.request("/api/ai/sentiment", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({
+        emotions: ["Hopeful", "Tense", "tense"],
+        projectId: seededProjectId,
+        allowLlm: true,
       }),
     });
     expect(sentRes.status).toBe(200);
@@ -359,7 +391,7 @@ describe("Phase 5 AI Backend & Workspace Settings", () => {
         { emotion: "tense", sentiment: "negative" },
       ],
     });
-    // Only uncached 'Tense' sent once to LLM
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     const sentPayload = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body)) as {
       messages: Array<{ content: string }>;
     };
@@ -424,7 +456,7 @@ describe("Phase 5 AI Backend & Workspace Settings", () => {
     const cacheGuardRes = await app.request("/api/ai/sentiment", {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: cookie },
-      body: JSON.stringify({ emotions: ["relieved"] }),
+      body: JSON.stringify({ emotions: ["relieved"], allowLlm: true }),
     });
     expect(cacheGuardRes.status).toBe(200);
     const poisonedRow = await db.query(

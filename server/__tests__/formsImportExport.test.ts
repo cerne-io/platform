@@ -347,6 +347,58 @@ describe("OSS /api/forms/import route", () => {
       question: "What happened?",
     });
 
+    // Unpublished design/form-builder draft must not leak into get_public_form_config
+    await db.query(
+      `UPDATE public.activity_responses
+       SET ar_response = $1::jsonb, updated_at = now()
+       WHERE ar_project_id = $2::uuid
+         AND ar_phase_id = 'design'
+         AND ar_step_id = 'form-builder'
+         AND ar_activity_id = 'form-builder-questions'`,
+      [JSON.stringify([{ id: "draft", type: "story-question", label: "Unpublished Draft" }]), projectId]
+    );
+    const afterDraft = await db.query<{ ar_phase_id: string; ar_step_id: string; ar_activity_id: string }>(
+      `SELECT ar_phase_id, ar_step_id, ar_activity_id
+       FROM public.get_public_form_config('publish-form-1')
+       WHERE ar_activity_id = 'form-builder-questions'`
+    );
+    expect(afterDraft.rows).toEqual([
+      { ar_phase_id: "collection", ar_step_id: "public-form", ar_activity_id: "form-builder-questions" },
+    ]);
+
+    // Seed stale collection/questions rows, then publish 0 sliders and 0 triangles and confirm all rows clear
+    await db.query(
+      `INSERT INTO public.activity_responses (ar_project_id, ar_phase_id, ar_step_id, ar_activity_id, ar_response)
+       VALUES
+         ($1::uuid, 'collection', 'questions', 'slider-questions', '{"sliderQuestions":[{"id":1,"question":"Old"}]}'::jsonb),
+         ($1::uuid, 'collection', 'questions', 'triangle-questions', '{"triangleQuestions":[{"id":1,"question":"Old"}]}'::jsonb)
+       ON CONFLICT (ar_project_id, ar_phase_id, ar_step_id, ar_activity_id)
+       DO UPDATE SET ar_response = EXCLUDED.ar_response`,
+      [projectId]
+    );
+    const clearRes = await app.request("/api/forms/publish", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", cookie },
+      body: JSON.stringify({
+        ...payload,
+        questions: [{ id: "sq-1", type: "story-question", label: "What happened?" }],
+      }),
+    });
+    expect(clearRes.status).toBe(200);
+    const clearedRows = await db.query<{ ar_activity_id: string; ar_response: Record<string, unknown[]> }>(
+      `SELECT ar_activity_id, ar_response
+       FROM public.get_public_form_config('publish-form-1')
+       WHERE ar_activity_id IN ('slider-questions', 'triangle-questions')`
+    );
+    expect(clearedRows.rows.length).toBeGreaterThanOrEqual(2);
+    for (const row of clearedRows.rows) {
+      const list =
+        row.ar_activity_id === "slider-questions"
+          ? row.ar_response.sliderQuestions
+          : row.ar_response.triangleQuestions;
+      expect(list).toEqual([]);
+    }
+
     // Malformed question rejected with 400
     const badQuestion = await app.request("/api/forms/publish", {
       method: "POST",

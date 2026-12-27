@@ -312,8 +312,9 @@ export const CreateFormAction: React.FC<CreateFormActionProps> = ({
       await saveParticipantQuestionsWithSync(projectId, syncParticipantQuestions, true);
       localStorage.setItem(STORAGE_KEYS.PARTICIPANT_QUESTIONS_SAVED(projectId), "true");
 
-      // Save Form Builder canvas layout
+      // Save Form Builder canvas layout and published public copy
       await saveActivityResponse(projectId, "design", "form-builder", "form-builder-questions", builderQuestions);
+      await saveActivityResponse(projectId, "collection", "public-form", "form-builder-questions", builderQuestions);
 
       // Persist form language (defaults to 'en' if unsupported)
       await formLanguageService.saveLanguageConfig(projectId, {

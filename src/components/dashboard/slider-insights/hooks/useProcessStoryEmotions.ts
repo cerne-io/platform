@@ -53,22 +53,24 @@ export function useProcessStoryEmotions(stories: Story[], colorByEmotions: boole
     const currentBatch = getNextBatch(processingQueueRef, batchSizeRef.current);
     debugLog(`Processing emotions batch of ${currentBatch.length} stories`);
 
-    // Process the current batch
-    const batchEmotions = await processBatch(currentBatch, stories, projectId);
+    try {
+      const batchEmotions = await processBatch(currentBatch, stories, projectId);
+      if (!isMountedRef.current) return;
 
-    // Bail out if unmounted during await
-    if (!isMountedRef.current) return;
-
-    // Update the processed stories state (only if there are new emotions to add)
-    if (Object.keys(batchEmotions).length > 0) {
-      setProcessedStories(prev => ({
-        ...prev,
-        ...batchEmotions
-      }));
+      if (Object.keys(batchEmotions).length > 0) {
+        setProcessedStories(prev => ({
+          ...prev,
+          ...batchEmotions
+        }));
+      }
+    } catch (err) {
+      debugLog("Skipping emotion batch enrichment:", err);
+      processingQueueRef.current = [];
+    } finally {
+      processingInProgressRef.current = false;
     }
 
-    // Clear processing flag
-    processingInProgressRef.current = false;
+    if (!isMountedRef.current) return;
 
     // If there are more stories to process, schedule the next batch
     if (processingQueueRef.current.length > 0) {
@@ -211,10 +213,13 @@ async function processBatch(
   // Process all emotions in ONE batch API call (with caching)
   const sentimentResults = await sentimentService.getBatchSentiments(uniqueEmotions, projectId);
 
-  // Map results back to story IDs
+  // Map results back to story IDs without inventing neutral for cache misses
   const storyEmotions: Record<string, "positive" | "negative" | "neutral"> = {};
   emotionsMap.forEach((emotion, storyId) => {
-    storyEmotions[storyId] = sentimentResults.get(emotion) || "neutral";
+    const sentiment = sentimentResults.get(emotion);
+    if (sentiment) {
+      storyEmotions[storyId] = sentiment;
+    }
   });
 
   return storyEmotions;
