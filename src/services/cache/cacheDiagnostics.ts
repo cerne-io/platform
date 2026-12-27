@@ -76,19 +76,3 @@ export const cleanContaminatedCache = (currentProjectId: string): void => {
 
   debugLog(`🧹 Cleaned ${diagnosis.contaminatedEntries} contaminated cache entries`);
 };
-
-/**
- * Get a summary of cache health
- * Useful for debugging and monitoring
- */
-export const getCacheHealthSummary = (currentProjectId: string): string => {
-  const diagnosis = diagnoseCacheHealth(currentProjectId);
-
-  return `
-Cache Health Summary for Project ${currentProjectId}:
-- Total entries: ${diagnosis.totalEntries}
-- Valid entries: ${diagnosis.validEntries}
-- Contaminated entries: ${diagnosis.contaminatedEntries}
-${diagnosis.contaminatedEntries > 0 ? `- Contaminated keys: ${diagnosis.contaminatedKeys.join(', ')}` : ''}
-  `.trim();
-};

@@ -159,32 +159,3 @@ export const validateParticipantResponses = (responses: unknown[]): ValidatedPar
   }
 };
 
-/**
- * Postgres integer is 4 bytes (max 2,147,483,647)
- */
-export const MAX_SAFE_INT = 2147483647;
-
-/**
- * Convert string identifier to a consistent 32-bit positive integer
- */
-export const stringToIntegerId = (str: string): number => {
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    const char = str.charCodeAt(i);
-    hash = ((hash << 5) - hash) + char;
-    hash = hash & hash; // Convert to 32bit integer
-  }
-  return Math.abs(hash) % MAX_SAFE_INT;
-};
-
-/**
- * Safely convert numeric or string IDs to a 32-bit integer compatible with Postgres integer columns
- */
-export const getSafeIntegerId = (id: string | number): number => {
-  if (typeof id === 'number') {
-    const intId = Math.floor(id);
-    return Math.abs(intId) % MAX_SAFE_INT;
-  }
-  return stringToIntegerId(id as string);
-};
-

@@ -20,5 +20,4 @@ export interface CacheManager {
   remove(key: string, options?: CacheOptions): void;
   clearPattern(pattern: string, options?: CacheOptions): void;
   shouldLoadFromRemote(key: string, options?: CacheOptions): boolean;
-  isValid(key: string, options?: CacheOptions): boolean;
 }

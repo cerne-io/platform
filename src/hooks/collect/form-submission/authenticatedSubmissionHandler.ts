@@ -28,21 +28,26 @@ export const submitAuthenticatedForm: FormSubmissionHandler = async (formData: S
     });
 
 
-    // Validate and sanitize all inputs before submission
+    // Validate and sanitize all inputs without mutating caller state
+    let submissionData: StoryData;
     try {
       const sanitizedData = validateStoryData(formData);
+      const sliderResponses =
+        formData.sliderResponses && formData.sliderResponses.length > 0
+          ? (validateSliderResponses(formData.sliderResponses) as unknown as StoryData["sliderResponses"])
+          : formData.sliderResponses;
+      const participantResponses =
+        formData.participantResponses && formData.participantResponses.length > 0
+          ? (validateParticipantResponses(formData.participantResponses) as unknown as StoryData["participantResponses"])
+          : formData.participantResponses;
 
-      // Validate responses if present
-      if (formData.sliderResponses && formData.sliderResponses.length > 0) {
-        formData.sliderResponses = validateSliderResponses(formData.sliderResponses) as unknown as typeof formData.sliderResponses;
-      }
-
-      if (formData.participantResponses && formData.participantResponses.length > 0) {
-        formData.participantResponses = validateParticipantResponses(formData.participantResponses) as unknown as typeof formData.participantResponses;
-      }
-
-      // Update formData with sanitized values
-      Object.assign(formData, sanitizedData);
+      submissionData = {
+        ...formData,
+        ...sanitizedData,
+        hasAudio: sanitizedData.hasAudio ?? undefined,
+        sliderResponses,
+        participantResponses,
+      };
     } catch (validationError) {
       debugError("Form validation failed:", validationError);
       throw new Error(validationError instanceof Error ? validationError.message : "Invalid form data");
@@ -57,7 +62,7 @@ export const submitAuthenticatedForm: FormSubmissionHandler = async (formData: S
       return false;
     }
 
-    const storyId = await submitAuthenticatedStory(formData, formData.projectId, userId);
+    const storyId = await submitAuthenticatedStory(submissionData, submissionData.projectId, userId);
 
     if (!storyId) {
       debugError("Failed to save story");

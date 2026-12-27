@@ -103,32 +103,3 @@ export const clearBrowserStorageByPattern = (
     storageObj.removeItem(`${key}_timestamp`);
   });
 };
-
-/**
- * Check if an item in browser storage is valid
- */
-export const isBrowserStorageItemValid = (
-  key: string,
-  storage: 'session' | 'local',
-  expiration: number
-): boolean => {
-  const storageObj = getStorageObject(storage);
-  if (!storageObj) return false;
-
-  const serializedItem = storageObj.getItem(key);
-  if (!serializedItem) return false;
-
-  // Infinite TTL is always valid
-  if (expiration === -1) return true;
-
-  // Check for timestamp metadata
-  const timestampKey = `${key}_timestamp`;
-  const timestampValue = storageObj.getItem(timestampKey);
-
-  if (timestampValue) {
-    const timestamp = parseInt(timestampValue, 10);
-    return Date.now() - timestamp <= expiration;
-  }
-
-  return true; // No timestamp, assume valid
-};

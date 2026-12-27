@@ -2,7 +2,6 @@ import { debugError } from "@/utils/debugLogger";
 import React, { useEffect } from "react";
 import StoryQuestionGenerator from "./StoryQuestionGenerator";
 import AssistantResponse from "./AssistantResponse";
-import { clearFormDataCache } from "@/services/cache/formDataCache";
 
 interface StoryQuestionEditorProps {
   loading: boolean;
@@ -95,25 +94,6 @@ const StoryQuestionEditor: React.FC<StoryQuestionEditorProps> = ({
   const shouldShowGenerator = (!hasEverSavedQuestion || isEditing) && !response && !activeTranslation && !forceEditMode;
   const shouldShowResponse = response || activeTranslation || forceEditMode;
 
-  // Listen for story question saved events to refresh form cache
-  useEffect(() => {
-    const handleStoryQuestionSaved = (event: CustomEvent) => {
-      if (projectId && event.detail?.projectId === projectId) {
-        debugLog("StoryQuestionEditor detected story_question_saved event, clearing form cache");
-        try {
-          clearFormDataCache(projectId, 'form_data');
-        } catch (error) {
-          debugError("Error clearing cache on story question save event:", error);
-        }
-      }
-    };
-
-    window.addEventListener('story_question_saved', handleStoryQuestionSaved as EventListener);
-    return () => {
-      window.removeEventListener('story_question_saved', handleStoryQuestionSaved as EventListener);
-    };
-  }, [projectId]);
-
   // Debug logging to track component state
   useEffect(() => {
     debugLog("StoryQuestionEditor state:", {
@@ -134,15 +114,6 @@ const StoryQuestionEditor: React.FC<StoryQuestionEditorProps> = ({
   // Special save handler that ensures proper caching
   const handleSaveQuestion = async (question: string | Record<string, string>): Promise<void> => {
     debugLog("[StoryQuestionEditor] Saving question:", question);
-    
-    if (projectId) {
-      // Clear form cache before save
-      try {
-        clearFormDataCache(projectId, 'form_data');
-      } catch (error) {
-        debugError("Error clearing cache before save:", error);
-      }
-    }
 
     // Call the original save function
     await onSaveQuestion(question);

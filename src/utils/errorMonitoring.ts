@@ -1,5 +1,5 @@
 import { logError, extractErrorInfo } from "./errorLogging";
-import { debugInfo, debugWarn } from "@/utils/debugLogger";
+import { debugInfo } from "@/utils/debugLogger";
 
 // Patterns for errors that should NOT trigger critical reports from global handlers
 const IGNORABLE_ERROR_PATTERNS = [
@@ -128,56 +128,4 @@ export function setupGlobalErrorListeners() {
     window.onerror = originalOnError;
     window.onunhandledrejection = originalOnUnhandledRejection;
   };
-}
-
-/**
- * Measures performance of critical operations and reports if they exceed thresholds
- */
-export function monitorPerformance(
-  operation: () => unknown,
-  operationName: string,
-  threshold: number = 1000
-) {
-  const start = performance.now();
-  try {
-    const result = operation();
-    const duration = performance.now() - start;
-
-    if (duration > threshold) {
-      debugWarn(`Performance warning: ${operationName} took ${duration.toFixed(2)}ms (threshold: ${threshold}ms)`);
-
-      // Log as a performance issue
-      logError(
-        new Error(`Performance threshold exceeded`),
-        `Slow operation detected: ${operationName}`,
-        {
-          severity: 'warning',
-          category: 'performance',
-          metadata: {
-            operationName,
-            duration,
-            threshold
-          },
-          report: duration > threshold * 2 // Only report if significantly over threshold
-        }
-      );
-    }
-
-    return result;
-  } catch (error) {
-    const duration = performance.now() - start;
-
-    // Log both the error and performance data
-    logError(error, `Error in ${operationName}`, {
-      severity: 'error',
-      category: 'performance',
-      metadata: {
-        operationName,
-        duration,
-        threshold
-      }
-    });
-
-    throw error;
-  }
 }

@@ -3,7 +3,6 @@ import PageContentErrorBoundary from "@/components/layout/PageContentErrorBounda
 import FormContainer from "@/components/form/FormContainer";
 import { useEffect } from "react";
 import { useProject } from "@/contexts/ProjectContext";
-import { clearLastLoadedProjectId } from "@/services/cache/projectCache";
 import { useNavigate } from "react-router-dom";
 import { debugLog } from "@/utils/debugLogger";
 
@@ -24,9 +23,6 @@ const Form = () => {
 
     // Clear the last loaded project ID on component mount
     useEffect(() => {
-        // This ensures we don't use cached data from a previous project
-        clearLastLoadedProjectId();
-
         // Initialize the unified loader preference from localStorage if not already set
         const storedPreference = localStorage.getItem("use_unified_form_loader");
         if (storedPreference === null) {

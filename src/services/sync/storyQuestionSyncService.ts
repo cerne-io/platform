@@ -15,7 +15,6 @@ import {
   saveToActivityResponses,
   prepareQuestionForSaving
 } from '../supabaseSync/utils/storyQuestionSaveUtils';
-import { clearFormDataCache } from '@/services/cache/formDataCache';
 import {
   clearActivityCache,
   clearProjectCachedResponses
@@ -232,9 +231,6 @@ export const saveStoryQuestionWithSync = async (projectId: string, question: str
 
   // First clear any caches to ensure fresh data
   try {
-    // Clear form cache
-    clearFormDataCache(projectId, 'form_data');
-
     // Clear cache for all phases
     clearProjectCachedResponses(projectId);
 

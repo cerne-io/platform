@@ -57,16 +57,3 @@ export const clearMemoryCacheByPattern = (pattern: string): void => {
     }
   }
 };
-
-/**
- * Check if an item in memory cache is valid
- */
-export const isMemoryCacheItemValid = (key: string, expiration: number): boolean => {
-  const item = memoryCache.get(key);
-  if (!item) return false;
-
-  // Infinite TTL is always valid
-  if (expiration === -1) return true;
-
-  return Date.now() - item.timestamp < expiration;
-};

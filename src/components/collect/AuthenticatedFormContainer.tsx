@@ -11,7 +11,6 @@ import { StoryData } from "@/hooks/collect/form-submission/types";
 
 
 import { useProject } from "@/contexts/ProjectContext";
-import { setLastLoadedProjectId } from "@/services/cache/projectCache";
 import { filterQuestionsByType } from "@/utils/filterQuestionsByType";
 import { 
   localizeStoryQuestion, 
@@ -55,10 +54,6 @@ const AuthenticatedFormContainer: React.FC<AuthenticatedFormContainerProps> = ({
       projectId: projectId || activeProject?.id,
     };
     const result = await handleFormSubmit(enhancedData);
-
-    if (projectId) {
-      setLastLoadedProjectId(projectId);
-    }
 
     return result === true;
   }, [projectId, activeProject?.id, handleFormSubmit]);

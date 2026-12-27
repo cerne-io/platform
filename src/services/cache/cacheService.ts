@@ -8,14 +8,12 @@ import {
   setInMemoryCache,
   removeFromMemoryCache,
   clearMemoryCacheByPattern,
-  isMemoryCacheItemValid
 } from './memoryCache';
 import {
   getFromBrowserStorage,
   setInBrowserStorage,
   removeFromBrowserStorage,
   clearBrowserStorageByPattern,
-  isBrowserStorageItemValid
 } from './browserStorage';
 import { CacheOptions, CacheKeyOptions } from './types/cacheTypes';
 import { debugWarn } from "@/utils/debugLogger";
@@ -137,72 +135,5 @@ export const clearCacheByPattern = (
   } catch (error) {
     debugWarn(`Error clearing cache by pattern ${pattern}:`, error);
   }
-};
-
-/**
- * Check if an item exists in cache and is valid
- */
-export const isCachedItemValid = (
-  key: string,
-  options: CacheOptions = {}
-): boolean => {
-  const { storage = 'session', ttl = CACHE_EXPIRATION.MEDIUM } = options;
-
-  try {
-    // For memory storage
-    if (storage === 'memory' || !isStorageAvailable()) {
-      return isMemoryCacheItemValid(key, ttl);
-    }
-
-    // For browser storage
-    return isBrowserStorageItemValid(key, storage, ttl);
-  } catch (error) {
-    debugWarn(`Error checking validity of cached item for key ${key}:`, error);
-    return false;
-  }
-};
-
-/**
- * Utility functions for common cache operations
- */
-export const cacheOperations = {
-  form: {
-    get: <T>(projectId: string, formType = 'default', options?: CacheOptions) => {
-      const key = generateCacheKey({ entity: 'form' as const, id: projectId, subType: formType });
-      return getCachedItem<T>(key, null as unknown as T, options);
-    },
-    set: <T>(projectId: string, formType: string, data: T, options?: CacheOptions) => {
-      const key = generateCacheKey({ entity: 'form' as const, id: projectId, subType: formType });
-      setCachedItem(key, data, options);
-    }
-  },
-  project: {
-    get: <T>(projectId: string, options?: CacheOptions) => {
-      const key = generateCacheKey({ entity: 'project' as const, id: projectId });
-      return getCachedItem<T>(key, null as unknown as T, options);
-    },
-    set: <T>(projectId: string, data: T, options?: CacheOptions) => {
-      const key = generateCacheKey({ entity: 'project' as const, id: projectId });
-      setCachedItem(key, data, options);
-    }
-  },
-  activity: {
-    get: <T>(projectId: string, activityId: string, options?: CacheOptions) => {
-      const key = generateCacheKey({ entity: 'activity' as const, id: `${projectId}_${activityId}` });
-      return getCachedItem<T>(key, null as unknown as T, options);
-    },
-    set: <T>(projectId: string, activityId: string, data: T, options?: CacheOptions) => {
-      const key = generateCacheKey({ entity: 'activity' as const, id: `${projectId}_${activityId}` });
-      setCachedItem(key, data, options);
-    }
-  }
-};
-
-// Add isValid method to the cache manager
-export const isValid = (
-  key: string,
-  options: CacheOptions = {}
-): boolean => {
-  return isCachedItemValid(key, options);
 };
 

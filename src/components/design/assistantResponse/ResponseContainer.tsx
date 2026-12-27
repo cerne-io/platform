@@ -5,7 +5,6 @@ import QuestionSaveActions from "./QuestionSaveActions";
 import { useResponseProcessing } from "./hooks/useResponseProcessing";
 
 import { useErrorHandler } from "@/utils/errorHandling";
-import { clearFormDataCache } from "@/services/cache/formDataCache";
 import { debugLog } from "@/utils/debugLogger";
 import { STORAGE_KEYS } from "@/services/constants/storageKeys";
 import { useOptionalProject } from "@/contexts/ProjectContext";
@@ -68,15 +67,6 @@ const ResponseContainer: React.FC<ResponseContainerProps> = ({
     debugLog("[ResponseContainer] Saving manual edit:", editedQuestion);
     setDisplayQuestion(editedQuestion);
     setIsEditMode(false);
-
-    // Clear form cache before saving
-    try {
-      if (projectId) {
-        clearFormDataCache(projectId, 'form_data');
-      }
-    } catch (error) {
-      debugError("Error clearing form cache:", error);
-    }
 
     // Always save manual edits to the database as the permanent question
     if (onSaveQuestion) {

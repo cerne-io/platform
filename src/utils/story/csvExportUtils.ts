@@ -16,6 +16,19 @@ export function formatCsvCell(value: unknown, alwaysQuote: boolean = false): str
   return safe;
 }
 
+export function calculateBarycentric(x: number, y: number) {
+  // TrianglePicker geometry: Top = (50, 0), Bottom Left = (0, 100), Bottom Right = (100, 100)
+  const topPct = 100 * (1 - y / 100);
+  const bottomLeftPct = 100 * (y / 200 - x / 100 + 0.5);
+  const bottomRightPct = 100 * (x / 100 - 0.5 + y / 200);
+
+  return {
+    top: Math.max(0, Math.round(topPct)),
+    bottomLeft: Math.max(0, Math.round(bottomLeftPct)),
+    bottomRight: Math.max(0, Math.round(bottomRightPct)),
+  };
+}
+
 // Convert stories to CSV format
 export const convertStoriesToCSV = (stories: Record<string, unknown>[]) => {
   // First, collect all unique participant question IDs across all stories
@@ -103,25 +116,6 @@ export const convertStoriesToCSV = (stories: Record<string, unknown>[]) => {
 
   // Add Additional Comments as the last column
   csvHeader.push('Additional Comments');
-
-  // Helper to calculate barycentric coordinates
-  const calculateBarycentric = (x: number, y: number) => {
-    // Based on TrianglePicker geometry:
-    // Top (A) = (50, 0)
-    // Bottom Left (B) = (0, 100)
-    // Bottom Right (C) = (100, 100)
-
-    // Formulas derived from geometry:
-    const topPct = 100 * (1 - y / 100);
-    const bottomLeftPct = 100 * (y / 200 - x / 100 + 0.5);
-    const bottomRightPct = 100 * (x / 100 - 0.5 + y / 200);
-
-    return {
-      top: Math.max(0, Math.round(topPct)),
-      bottomLeft: Math.max(0, Math.round(bottomLeftPct)),
-      bottomRight: Math.max(0, Math.round(bottomRightPct))
-    };
-  };
 
   // Format data rows
   const csvRows = stories.map(story => {

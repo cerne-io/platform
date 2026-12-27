@@ -3,7 +3,6 @@ import { useState } from "react";
 import { saveStoryQuestionWithSync } from "@/services/sync/storyQuestionSyncService";
 import { toast } from "@/components/ui/use-toast";
 import { STORAGE_KEYS } from "@/services/constants/storageKeys";
-import { clearFormDataCache } from "@/services/cache/formDataCache";
 import { clearActivityCache } from "@/services/supabaseSync/operations/cache/responseCache";
 import { debugLog, debugError } from "@/utils/debugLogger";
 
@@ -45,8 +44,6 @@ export const useStoryQuestionActions = (props: UseStoryQuestionActionsProps | st
     try {
       // Clear all caches before saving to ensure no stale data
       try {
-        clearFormDataCache(projectId, 'form_data');
-
         // Clear all potential storage locations of story question with consolidated ID
         clearActivityCache(projectId, 'collection', 'story-questions', 'story-questions');
         clearActivityCache(projectId, 'collection', 'public-form', 'public-story-questions');

@@ -1,18 +1,6 @@
 import { Story } from "@/types/story";
-import { downloadCSV, formatCsvCell } from "./csvExportUtils";
-
-// Helper to calculate barycentric coordinates (reused logic)
-const calculateBarycentric = (x: number, y: number) => {
-    const topPct = 100 * (1 - y / 100);
-    const bottomLeftPct = 100 * (y / 200 - x / 100 + 0.5);
-    const bottomRightPct = 100 * (x / 100 - 0.5 + y / 200);
-
-    return {
-        top: Math.max(0, Math.round(topPct)),
-        bottomLeft: Math.max(0, Math.round(bottomLeftPct)),
-        bottomRight: Math.max(0, Math.round(bottomRightPct))
-    };
-};
+import { calculateBarycentric, downloadCSV, formatCsvCell } from "./csvExportUtils";
+import { exportSvgChart } from "./chartExportUtils";
 
 export const exportTriangleSummaryCSV = (stories: Story[]) => {
     // Group by question
@@ -138,124 +126,9 @@ export const exportTriangleRawDataCSV = (stories: Story[]) => {
 };
 
 export const exportTriangleChartPNG = (svgElement: SVGSVGElement, fileName: string = "triangle_chart.png") => {
-    const serializer = new XMLSerializer();
-    let svgString = serializer.serializeToString(svgElement);
-
-    // Add namespace if missing
-    if (!svgString.includes('xmlns="http://www.w3.org/2000/svg"')) {
-        svgString = svgString.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
-    }
-
-    // Get computed styles for CSS variables used in the SVG
-    const computedStyle = getComputedStyle(document.documentElement);
-    const foreground = computedStyle.getPropertyValue('--foreground').trim();
-    const mutedForeground = computedStyle.getPropertyValue('--muted-foreground').trim();
-    const primary = computedStyle.getPropertyValue('--primary').trim();
-    const primaryForeground = computedStyle.getPropertyValue('--primary-foreground').trim();
-    const border = computedStyle.getPropertyValue('--border').trim();
-    const card = computedStyle.getPropertyValue('--card').trim();
-
-    // Inject a style block with these variables
-    // We wrap them in :root so they are available globally within the SVG
-    const styleBlock = `
-        <style>
-            :root {
-                --foreground: ${foreground};
-                --muted-foreground: ${mutedForeground};
-                --primary: ${primary};
-                --primary-foreground: ${primaryForeground};
-                --border: ${border};
-                --card: ${card};
-            }
-            text {
-                font-family: sans-serif;
-            }
-        </style>
-    `;
-
-    // Insert style block after <svg ...> tag
-    const svgTagEnd = svgString.indexOf('>') + 1;
-    svgString = svgString.slice(0, svgTagEnd) + styleBlock + svgString.slice(svgTagEnd);
-
-    const canvas = document.createElement("canvas");
-    const ctx = canvas.getContext("2d");
-    const img = new Image();
-
-    // Get SVG dimensions
-    const width = parseInt(svgElement.getAttribute("width") || "0") || svgElement.getBoundingClientRect().width || 600;
-    const height = parseInt(svgElement.getAttribute("height") || "0") || svgElement.getBoundingClientRect().height || 520;
-
-    canvas.width = width;
-    canvas.height = height;
-
-    const svgBlob = new Blob([svgString], { type: "image/svg+xml;charset=utf-8" });
-    const url = URL.createObjectURL(svgBlob);
-
-    img.onload = () => {
-        if (ctx) {
-            // Fill white background
-            ctx.fillStyle = "white";
-            ctx.fillRect(0, 0, width, height);
-            ctx.drawImage(img, 0, 0);
-
-            const pngUrl = canvas.toDataURL("image/png");
-            const link = document.createElement("a");
-            link.href = pngUrl;
-            link.download = fileName;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            URL.revokeObjectURL(url);
-        }
-    };
-
-    img.src = url;
+    exportSvgChart(svgElement, fileName, "png", { width: 600, height: 520 });
 };
 
 export const exportTriangleChartSVG = (svgElement: SVGSVGElement, fileName: string = "triangle_chart.svg") => {
-    const serializer = new XMLSerializer();
-    let svgString = serializer.serializeToString(svgElement);
-
-    // Add namespace if missing
-    if (!svgString.includes('xmlns="http://www.w3.org/2000/svg"')) {
-        svgString = svgString.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
-    }
-
-    // Get computed styles for CSS variables
-    const computedStyle = getComputedStyle(document.documentElement);
-    const foreground = computedStyle.getPropertyValue('--foreground').trim();
-    const mutedForeground = computedStyle.getPropertyValue('--muted-foreground').trim();
-    const primary = computedStyle.getPropertyValue('--primary').trim();
-    const primaryForeground = computedStyle.getPropertyValue('--primary-foreground').trim();
-    const border = computedStyle.getPropertyValue('--border').trim();
-    const card = computedStyle.getPropertyValue('--card').trim();
-
-    const styleBlock = `
-        <style>
-            :root {
-                --foreground: ${foreground};
-                --muted-foreground: ${mutedForeground};
-                --primary: ${primary};
-                --primary-foreground: ${primaryForeground};
-                --border: ${border};
-                --card: ${card};
-            }
-            text {
-                font-family: sans-serif;
-            }
-        </style>
-    `;
-
-    const svgTagEnd = svgString.indexOf('>') + 1;
-    svgString = svgString.slice(0, svgTagEnd) + styleBlock + svgString.slice(svgTagEnd);
-
-    const svgBlob = new Blob([svgString], { type: "image/svg+xml;charset=utf-8" });
-    const url = URL.createObjectURL(svgBlob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    exportSvgChart(svgElement, fileName, "svg", { width: 600, height: 520 });
 };
