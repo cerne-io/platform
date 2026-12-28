@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-27
+
+### Added
+- **Light / Dark / System Mode:** Added an Appearance theme switcher under Workspace Settings (`Light`, `Dark`, `System`) with live OS appearance tracking, a CSP-safe flash-free startup script (`public/theme-init.js`), and dark-mode `color-scheme`/border styling while keeping public forms and shared dashboards in light mode.
+- **`.cerne` Export Dialog & Template Metadata:** Added an interactive export dialog with template metadata support when exporting reusable `.cerne` project designs.
+- **Opt-In Browser Debug Logging:** Added production browser debug log opt-in with automatic cleanup on logout.
+
+### Changed
+- **Codebase & Cache Cleanup:** Removed legacy cache utilities, simplified the form appearance editor and chart CSV export helpers, and deduplicated story submission handling.
+- **Desktop Release Pipeline:** Added npm registry propagation polling before desktop installer builds, pinned stable installer artifact names, and configured GitHub Releases publishing and `workflow_dispatch`.
+
+### Fixed
+- **Skipped Responses & CSV Exports:** Handled skipped slider/triangle responses accurately in CSV exports and API calls, and guarded CSV export values against formula injection.
+- **Empty Signifier Sync & Dashboard Visibility:** Fixed syncing empty slider/triangle signifier lists and hiding disabled questions on the Dashboard.
+- **Session Secret Rotation:** Handled session secret rotation gracefully when reading encrypted stored data.
+
+### Security
+- **Sentiment Endpoint Auth:** Secured sentiment API endpoints behind admin authentication and hardened form import/export checks.
+
 ## [2.3.0] - 2026-12-25
 
 ### Added
