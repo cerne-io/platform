@@ -16,7 +16,7 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write # Required to pre-create the GitHub Release before parallel desktop uploads
       id-token: write # Required for npm provenance attestation & Trusted Publishing
     steps:
       - name: Checkout repository
@@ -55,6 +55,26 @@ jobs:
             npm publish --provenance --access public --tag next
           else
             npm publish --provenance --access public
+          fi
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists."
+            exit 0
+          fi
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          NOTES=$(awk -v ver="## [${TAG_VERSION}]" '
+            index($0, ver) == 1 { flag=1; next }
+            /^## \[/ { flag=0 }
+            flag
+          ' CHANGELOG.md)
+          if [ -n "$NOTES" ]; then
+            printf '%s\n' "$NOTES" | gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file -
+          else
+            gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
           fi
 
   build-desktop:
