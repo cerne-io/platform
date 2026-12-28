@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import Settings from "../Settings";
+import { ThemeProvider } from "@/components/theme-provider";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiFetch, LOCAL_ADMIN_USER } from "@/lib/localClient";
 import { aiPromptService } from "@/services/aiPromptService";
@@ -39,6 +40,8 @@ vi.mock("@/services/aiPromptService", () => ({
 describe("Settings Page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
+    document.documentElement.classList.remove("light", "dark");
     vi.mocked(useAuth).mockReturnValue({
       session: null,
       user: LOCAL_ADMIN_USER,
@@ -119,9 +122,11 @@ describe("Settings Page", () => {
       );
 
     render(
-      <MemoryRouter>
-        <Settings />
-      </MemoryRouter>
+      <ThemeProvider defaultTheme="system" storageKey="vite-ui-theme">
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>
+      </ThemeProvider>
     );
 
     await waitFor(() => {
@@ -208,9 +213,11 @@ describe("Settings Page", () => {
     vi.mocked(aiPromptService.updatePrompt).mockResolvedValue(true);
 
     render(
-      <MemoryRouter>
-        <Settings />
-      </MemoryRouter>
+      <ThemeProvider defaultTheme="system" storageKey="vite-ui-theme">
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>
+      </ThemeProvider>
     );
 
     await waitFor(() => {
@@ -244,8 +251,30 @@ describe("Settings Page", () => {
       expect(apiFetch).toHaveBeenCalledWith("/api/settings/prompts/reset", { method: "POST" });
     });
 
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Workspace Security" }));
-    fireEvent.click(screen.getByRole("tab", { name: "Workspace Security" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Workspace" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Workspace" }));
+
+    expect(await screen.findByText("Appearance")).toBeInTheDocument();
+    const darkButton = screen.getByRole("button", { name: "Switch to dark theme" });
+    const lightButton = screen.getByRole("button", { name: "Switch to light theme" });
+    const systemButton = screen.getByRole("button", { name: "Switch to system theme" });
+
+    expect(systemButton).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(darkButton);
+    expect(darkButton).toHaveAttribute("aria-pressed", "true");
+    expect(window.localStorage.getItem("vite-ui-theme")).toBe("dark");
+    expect(document.documentElement).toHaveClass("dark");
+
+    fireEvent.click(lightButton);
+    expect(lightButton).toHaveAttribute("aria-pressed", "true");
+    expect(window.localStorage.getItem("vite-ui-theme")).toBe("light");
+    expect(document.documentElement).toHaveClass("light");
+
+    fireEvent.click(systemButton);
+    expect(systemButton).toHaveAttribute("aria-pressed", "true");
+    expect(window.localStorage.getItem("vite-ui-theme")).toBe("system");
+
     fireEvent.click(await screen.findByRole("button", { name: /Lock Workspace/i }));
     expect(signOutMock).toHaveBeenCalledTimes(1);
   });

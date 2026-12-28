@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { KeyRound, CheckCircle2, AlertCircle, RotateCcw, Lock, Plus, Loader2, Sparkles } from "lucide-react";
+import { KeyRound, CheckCircle2, AlertCircle, RotateCcw, Lock, Plus, Loader2, Sparkles, SunMoon } from "lucide-react";
+import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiFetch } from "@/lib/localClient";
 import { aiPromptService, type AIPrompt } from "@/services/aiPromptService";
@@ -307,7 +308,7 @@ const Settings: React.FC = () => {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Workspace Settings</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Configure your OpenAI-compatible AI provider, customize Design Assistant prompts, and manage workspace security.
+            Configure your OpenAI-compatible AI provider, customize Design Assistant prompts, and manage workspace preferences and security.
           </p>
         </div>
 
@@ -315,7 +316,7 @@ const Settings: React.FC = () => {
           <TabsList>
             <TabsTrigger value="llm">LLM Provider</TabsTrigger>
             <TabsTrigger value="prompts">Design Assistant Prompts</TabsTrigger>
-            <TabsTrigger value="security">Workspace Security</TabsTrigger>
+            <TabsTrigger value="workspace">Workspace</TabsTrigger>
           </TabsList>
 
           <TabsContent value="llm">
@@ -664,7 +665,22 @@ const Settings: React.FC = () => {
             </Card>
           </TabsContent>
 
-          <TabsContent value="security">
+          <TabsContent value="workspace" className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <SunMoon className="h-4 w-4" />
+                  Appearance
+                </CardTitle>
+                <CardDescription>
+                  Choose how Cerne looks on this device. Public story forms and shared dashboards always stay in light mode.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ThemeSwitcher className="max-w-md" />
+              </CardContent>
+            </Card>
+
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-lg">

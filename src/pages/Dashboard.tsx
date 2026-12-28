@@ -309,7 +309,7 @@ const Dashboard = () => {
         <div className="container mx-auto py-12">
           <div className="text-center py-12">
             <h1 className="text-2xl font-bold mb-4">No Active Project</h1>
-            <p className="text-gray-600">
+            <p className="text-muted-foreground">
               Please select or create a project to view dashboard analytics.
             </p>
           </div>

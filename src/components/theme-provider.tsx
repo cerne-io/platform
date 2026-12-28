@@ -24,40 +24,53 @@ const initialState: ThemeProviderState = {
 
 const ThemeProviderContext = createContext<ThemeProviderState>(initialState)
 
+const isValidTheme = (value: unknown): value is Theme =>
+    value === "light" || value === "dark" || value === "system"
+
+const readStoredTheme = (storageKey: string, defaultTheme: Theme): Theme => {
+    if (typeof window === "undefined") {
+        return defaultTheme
+    }
+
+    try {
+        const stored = window.localStorage.getItem(storageKey)
+        return isValidTheme(stored) ? stored : defaultTheme
+    } catch {
+        return defaultTheme
+    }
+}
+
 export function ThemeProvider({
     children,
     defaultTheme = "system",
     storageKey = "vite-ui-theme",
 }: ThemeProviderProps) {
-    const [theme, setTheme] = useState<Theme>(
-        () => (typeof window !== 'undefined'
-            ? localStorage.getItem(storageKey) as Theme
-            : null) || defaultTheme
+    const [theme, setTheme] = useState<Theme>(() =>
+        readStoredTheme(storageKey, defaultTheme)
     )
     const [forcedTheme, setForcedTheme] = useState<Theme | undefined>()
 
     useEffect(() => {
         const root = window.document.documentElement
-
-        // Remove both classes to start fresh
-        root.classList.remove("light", "dark")
-
-        if (forcedTheme) {
-            root.classList.add(forcedTheme)
-            return
+        const applyTheme = (resolved: "light" | "dark") => {
+            root.classList.remove("light", "dark")
+            root.classList.add(resolved)
         }
 
-        if (theme === "system") {
-            const systemTheme = window.matchMedia("(prefers-color-scheme: dark)")
-                .matches
-                ? "dark"
-                : "light"
+        const activeTheme = forcedTheme ?? theme
 
-            root.classList.add(systemTheme)
-            return
+        if (activeTheme === "system") {
+            const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)")
+            const applySystemTheme = () => {
+                applyTheme(mediaQuery.matches ? "dark" : "light")
+            }
+
+            applySystemTheme()
+            mediaQuery.addEventListener("change", applySystemTheme)
+            return () => mediaQuery.removeEventListener("change", applySystemTheme)
         }
 
-        root.classList.add(theme)
+        applyTheme(activeTheme)
     }, [theme, forcedTheme])
 
     useEffect(() => {
@@ -71,9 +84,13 @@ export function ThemeProvider({
 
     const value = {
         theme,
-        setTheme: (theme: Theme) => {
-            localStorage.setItem(storageKey, theme)
-            setTheme(theme)
+        setTheme: (nextTheme: Theme) => {
+            try {
+                window.localStorage.setItem(storageKey, nextTheme)
+            } catch {
+                // Keep in-memory theme state updated even when storage is unavailable
+            }
+            setTheme(nextTheme)
         },
         forcedTheme,
         setForcedTheme

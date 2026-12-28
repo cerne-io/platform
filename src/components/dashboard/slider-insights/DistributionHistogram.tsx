@@ -65,7 +65,7 @@ const DistributionHistogram: React.FC<DistributionHistogramProps> = ({
         <div className="h-[200px]">
           <ErrorBoundary
             fallback={
-              <div className="h-full flex items-center justify-center bg-gray-50 rounded-md border border-red-100">
+              <div className="h-full flex items-center justify-center bg-muted/30 rounded-md border border-destructive/30">
                 <p className="text-red-500">Failed to render chart. Please try again.</p>
               </div>
             }
